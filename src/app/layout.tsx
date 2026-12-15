@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Atkinson_Hyperlegible, Carlito, Cormorant_Garamond, Inter } from "next/font/google";
-import { GTM_SCRIPT, IMAGEM_COMPARTILHAR, SITE } from "@/config/site";
+import { GTM_SCRIPT, IMAGEM_COMPARTILHAR, REDES_SOCIAIS, SITE } from "@/config/site";
 import { PREFS_BOOT_SCRIPT } from "@/lib/prefs";
 import "./globals.css";
 
@@ -44,6 +44,16 @@ export const viewport: Viewport = {
   ],
 };
 
+/** Quem é o site, para os buscadores: o nome, o logo e os perfis nas redes (sameAs). */
+const DADOS_ESTRUTURADOS = JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  name: SITE.nome,
+  url: `${SITE.url}/`,
+  logo: `${SITE.url}/icon-512.png`,
+  sameAs: REDES_SOCIAIS.map((r) => r.url),
+}).replace(/</g, "\\u003c");
+
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html
@@ -54,6 +64,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <head>
         <script dangerouslySetInnerHTML={{ __html: PREFS_BOOT_SCRIPT }} />
         {GTM_SCRIPT && <script dangerouslySetInnerHTML={{ __html: GTM_SCRIPT }} />}
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: DADOS_ESTRUTURADOS }} />
       </head>
       <body>{children}</body>
     </html>

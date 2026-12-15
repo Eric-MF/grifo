@@ -73,6 +73,17 @@ export const ADS = {
  */
 export const CANAL_VIDEOS = { nome: "Grifo", id: "UCjUg50FbIlF7tXXFzLVz7gw", url: "https://www.youtube.com/@grifo-net-br" } as const;
 
+/** Os perfis do Grifo nas redes sociais (rodapé e dados estruturados), na ordem do painel de publicação. */
+export const REDES_SOCIAIS = [
+  { rede: "youtube", nome: "YouTube", url: CANAL_VIDEOS.url },
+  { rede: "instagram", nome: "Instagram", url: "https://www.instagram.com/grifo_net/" },
+  { rede: "facebook", nome: "Facebook", url: "https://www.facebook.com/people/Grifo/61596644853444" },
+  { rede: "threads", nome: "Threads", url: "https://www.threads.com/@grifo_net" },
+  { rede: "bluesky", nome: "Bluesky", url: "https://bsky.app/profile/grifo-net.bsky.social" },
+  { rede: "tiktok", nome: "TikTok", url: "https://www.tiktok.com/@grifo.net.br" },
+] as const;
+export type RedeSocial = (typeof REDES_SOCIAIS)[number]["rede"];
+
 /** Quem responde pelos dados pessoais do site (o controlador, na LGPD) e o canal dos pedidos de privacidade. */
 export const CONTROLADOR = { nome: "Eric Mussi Fernandes", email: "contatos.grifo@gmail.com" } as const;
 /** A data da versão da política de privacidade (/privacidade/). */

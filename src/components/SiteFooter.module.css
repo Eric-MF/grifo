@@ -8,3 +8,4 @@
 .brand strong { font-family: var(--font-title); font-size: 1.5rem; color: #fff; }
 .nav { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
 .small { font-size: 0.85rem; color: #a9b8c8; margin: 0; }
+.redes { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; }

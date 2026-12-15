@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CONTATO, linkContato, NAV, SITE } from "@/config/site";
 import { BotaoCookies } from "./AvisoCookies";
 import { Logo } from "./Logo";
+import { RedesSociais } from "./RedesSociais";
 import styles from "./SiteFooter.module.css";
 
 export function SiteFooter() {
@@ -26,6 +27,10 @@ export function SiteFooter() {
           <Link href="/privacidade/">Privacidade</Link>
           <BotaoCookies className={styles.botaoLink} />
         </nav>
+        <div className={styles.redes}>
+          <span className={styles.small}>Siga o Grifo</span>
+          <RedesSociais />
+        </div>
         <p className={styles.small}>
           Sugestões: <a href={linkContato("sugestao")}>{CONTATO.sugestao}</a> · Erros: <a href={linkContato("erro")}>{CONTATO.erro}</a>
         </p>
