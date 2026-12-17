@@ -2,7 +2,7 @@
 // Coordenadas lógicas: com a tela deitada, altura 640 e a largura acompanha a proporção da tela; em pé (tela estreita),
 // a largura fica em 500 e a altura cresce.
 
-import type { GameHostApi, GameInstance, GameOptions, Hud } from "../types";
+import type { AtaqueRecebido, Fantasma, GameHostApi, GameInstance, GameOptions, Hud, Voo } from "../types";
 import { Som } from "./audio";
 import { PODERES, poderPorId, type Efeitos, type IdPoder, type Poder } from "./powers";
 import { tirarAntisserrilhado } from "./pixel";
@@ -21,6 +21,23 @@ import { atingiuBatidas, registrarBatida } from "./teto";
 import { desenharAvisoRecorde, desenharMarcaRecorde, DURACAO_AVISO, marcarRecorde, quebrouRecorde } from "./recorde";
 import { passoSurpresa, progressoSurpresa, SURPRESA_INICIAL, type EstadoSurpresa } from "./surpresa";
 import { auraAtras, auraFrente, coresAura } from "./aura";
+import { COLUNAS_EMENDA, DURACAO_EFEITO, MOEDAS_CUSTAS, MOEDAS_PENHORA, PODERES_OFENSIVOS, ehEfeitoAtaque, poderesDoOrbe, type PoderOfensivo } from "./ataques";
+import {
+  RAIO_MISSIL,
+  criarMissil,
+  criarPista,
+  desenharApagao,
+  desenharLigacao,
+  desenharMissil,
+  desenharProjetil,
+  etiqueta,
+  opacidadeApagao,
+  passoMissil,
+  preverVoo,
+  setaFora,
+  type Missil,
+  type Pista,
+} from "./multi";
 import { desenharMecanica, desenharMomento, type Camada, type CenaMomento, type DadosMecanica, type Momento } from "./momentos";
 import { TEXTOS_MOMENTO } from "./momentos-textos";
 import { desenharMotivo, motivoDe, type Forma, type Motivo } from "./motivos";
@@ -71,11 +88,15 @@ const RAIO = 15;
 const RAIO_BATIDA = 8 * RAIO;
 // limite do recuo de uma parte da coluna, com folga para o quique da mola
 const RECUO_MAX = 2 * RAIO_BATIDA;
+// jogo online: a distância do personagem à primeira coluna, igual em qualquer tela (cabe nas telas largas)
+const DISTANCIA_LARGADA = 1150;
 // moedas sugadas ao contador (sucao.ts): no máximo este número de voos ao mesmo tempo
 const LIMITE_VOOS = 40;
 
 interface Pilar {
   x: number;
+  /** a posição da coluna na pista (0, 1, 2…): no jogo online, tudo o que ela sorteia vem daqui */
+  k: number;
   vao: number; // centro do vão
   abertura: number;
   variante: number;
@@ -108,7 +129,9 @@ interface Pilar {
 }
 interface Moeda { x: number; y: number; pega: boolean; fase: number; vista?: boolean }
 /** `amp`: balanço do orbe em px (a Frequência das melhorias faz o orbe balançar mais), em volta de `y0` */
-interface Orbe { x: number; y: number; y0: number; amp: number; fase: number; poder: Poder; pego: boolean }
+interface Orbe { x: number; y: number; y0: number; amp: number; fase: number; poder: Poder | PoderOfensivo; pego: boolean }
+/** Poder só de ataque (jogo online): não tem versão para si. */
+const ehOfensivo = (p: Poder | PoderOfensivo): p is PoderOfensivo => "efeito" in p;
 /** `motivo`: partícula desenhada com o símbolo do poder (o rastro e a explosão do Visual das melhorias, ver motivos.ts) */
 interface Part { x: number; y: number; vx: number; vy: number; vida: number; max: number; cor: string; tam: number; tipo: 0 | 1 | 2; motivo?: Forma; detalhe?: string }
 interface Gota { x: number; y: number; v: number; s: number; r: number }
@@ -150,7 +173,7 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
   let W = 800;
   let H = ALTURA;
   let escala = 1;
-  let estado: "pronto" | "jogando" | "pergunta" | "pausado" | "morrendo" | "fim" = "pronto";
+  let estado: "pronto" | "jogando" | "pergunta" | "pausado" | "morrendo" | "fim" | "espectador" = "pronto";
   let estadoAntesPausa: "pronto" | "jogando" = "pronto";
   const jog = { x: 0, y: H / 2, vy: 0, fase: 0, graca: 0 };
   let pilares: Pilar[] = [];
@@ -241,6 +264,47 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
   // só em ?debug=1: para o mundo (o desenho continua), para capturas de tela
   let paradoDebug = false;
   let destruido = false;
+
+  // ---------------- partida online ----------------
+  // a pista (igual para todos), o progresso nela (em colunas) e os outros jogadores
+  let multiOpc = opcoes.multi ?? null;
+  let pista: Pista | null = null;
+  let geradas = 0;
+  let prog = 0;
+  let fantasmas: Fantasma[] = [];
+  let verFantasmas = true;
+  // a partida só começa no fim da contagem (largar)
+  let aguardandoLargada = false;
+  // depois de eliminado: quem é seguido (null: o primeiro vivo)
+  let espectando: string | null = null;
+  let seguidoY = 0;
+  // o último voo contado aos outros e quando: eles calculam a posição a partir dele (preverVoo); só se manda de novo
+  // quando a conta deixa de valer (ver contarAosOutros)
+  let vooContado: Voo | null = null;
+  let vooContadoT = 0;
+  // o relógio do jogo (relogioJogo) quando o voo foi contado: a conferência usa o tempo simulado, não o do relógio da
+  // parede (os passos de 1/120 s e os quadros não batem com ele, e 8 ms caindo rápido já são 6 px)
+  let vooContadoJogo = 0;
+  let vivoContado = true;
+  // quando chega uma mensagem nova, a diferença entre onde o adversário estava desenhado e a conta nova some em 0,15 s
+  let suavizar = new Map<string, { dy: number; dp: number; t: number }>();
+  // só para medir (window.__flap.estado().envios): por que cada voo foi mandado
+  const envios = { batida: 0, estado: 0, vida: 0, altura: 0, pista: 0 };
+  // ataques recebidos que duram (efeito → segundos) e os que têm desenho próprio
+  let golpes = new Map<string, number>();
+  let nomeGolpe = new Map<string, string>();
+  // a cor de quem lançou cada ataque que dura, e os ataques ainda voando até você
+  let corGolpe = new Map<string, string>();
+  let projeteis: { x0: number; y0: number; t: number; dur: number; a: AtaqueRecebido; tomadas: number }[] = [];
+  let misseis: Missil[] = [];
+  let apagaoT = 0;
+  let copia: { y: number; vy: number; fase: number; lado: 1 | -1; volta: number } | null = null;
+  let ampMoveis = 0;
+  let fracMetade = 0;
+  // Emenda à inicial (ataque): quantas das próximas colunas ainda vêm rachadas; Cliente ligando: de que lado e há quanto tempo
+  let rachasPendentes = 0;
+  let ladoLigacao: 1 | -1 = -1;
+  let ligacaoT = 0;
 
   const efeitos = (): Efeitos => ({
     escudo: ativos.has("escudo"),
@@ -397,16 +461,28 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
     fatorVidas() *
     (ativos.has("eco") ? 0.85 - ef("eco") : 1) *
     fatorMundo(ligados(), melhorias) *
-    (1 + ressaca("ressaca-mundo"));
+    (1 + ressaca("ressaca-mundo")) *
+    (golpes.has("acelerar") ? 1.35 : 1);
   const aberturaBase = () => Math.max(132, 178 - nPilares * 1.1) + (nivel === 1 ? 8 : 0);
+  /** A gravidade de agora: com as melhorias, a ressaca e o ataque Asas de chumbo. */
+  const gravidadeAtual = () => GRAVIDADE * fatorGravidade(ligados(), melhorias) * (1 + ressaca("ressaca-gravidade")) * (golpes.has("pesado") ? 1.3 : 1);
+  /** Anuidade da OAB (crescer): o personagem fica 1,5 vez maior, e o vão abre o bastante para ainda passar. */
+  const fatorCrescer = () => (golpes.has("crescer") ? 1.5 : 1);
+  const VAO_CRESCER = 26;
 
   function novoPilar(x: number) {
-    const ab = aberturaBase();
+    // no jogo online, tudo o que a coluna sorteia vem da pista, pela posição dela: a coluna k é igual para todos
+    const k = geradas++;
+    const r = pista ? pista.rng(k) : Math.random;
+    const ab = pista ? Math.max(132, 178 - Math.max(0, k - 4) * 1.1) + (nivel === 1 ? 8 : 0) : aberturaBase();
     const margem = 70 + ab / 2;
+    // as colunas passadas até aqui (no online, pela posição: igual para todos)
+    const passadas = pista ? Math.max(0, k - 4) : nPilares;
     // quanto o vão varia com a tela deitada (e a altura dela)
     const faixa = ALTURA - CHAO - 2 * margem;
     let vao = margem + Math.random() * (H - CHAO - 2 * margem);
-    if (H > ALTURA) {
+    if (pista) vao = margem + pista.vao(k) * Math.max(0, H - CHAO - 2 * margem);
+    else if (H > ALTURA) {
       // em pé, a tela é mais alta: o vão anda a partir do anterior, no máximo uma vez e meia a faixa de deitado, para
       // dar tempo de subir ou descer até ele; nas bordas, volta para dentro
       const anterior = pilares.length ? pilares[pilares.length - 1].vao0 : (H - CHAO) / 2;
@@ -417,11 +493,16 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
       vao = Math.max(min, Math.min(max, vao));
     }
     // contrapesos das melhorias: a próxima coluna pode vir móvel (Denúncia premiada) ou rachada (Prescrição, Arquivamento)
-    const movel = (nPilares > 12 && Math.random() < Math.min(0.5, (nPilares - 12) * 0.02)) || Math.random() < proximaMovel;
+    const movel = (passadas > 12 && r() < Math.min(0.5, (passadas - 12) * 0.02)) || r() < proximaMovel;
     proximaMovel = 0;
     const chance = CHANCE_RACHADA[nivel] + chanceRachadaExtra(ligados(), melhorias, poderDoPersonagem()?.id, ressaca("ressaca-rachadas"));
     // a Força da Denúncia segura as rachadas novas por um tempo
-    const rachada = nPilares >= 4 && relogioJogo >= semRachadasAte && (Math.random() < chance || Math.random() < proximaRachada);
+    let rachada = passadas >= 4 && relogioJogo >= semRachadasAte && (r() < chance || r() < proximaRachada);
+    // Emenda à inicial (ataque): as próximas colunas vêm rachadas
+    if (rachasPendentes > 0 && !(ativos.has("arquivamento") && colunasArquivar > 0)) {
+      rachada = true;
+      rachasPendentes--;
+    }
     proximaRachada = 0;
     // Arquivamento: as primeiras colunas que surgirem durante o efeito são arquivadas (1, e mais uma por nível de Força)
     const arquivado = ativos.has("arquivamento") && colunasArquivar > 0;
@@ -434,16 +515,17 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
     }
     const p: Pilar = {
       x,
+      k,
       vao,
       vao0: vao,
       abertura: rachada ? ab * (2 / 3) : ab,
       rachada,
       penalizada: false,
-      variante: Math.floor(Math.random() * 3),
-      quebradaCima: nPilares > 20 && Math.random() < 0.2,
-      quebradaBaixo: nPilares > 20 && Math.random() < 0.2,
-      mov: movel ? 30 + Math.random() * 40 : 0,
-      fase: Math.random() * Math.PI * 2,
+      variante: Math.floor(r() * 3),
+      quebradaCima: passadas > 20 && r() < 0.2,
+      quebradaBaixo: passadas > 20 && r() < 0.2,
+      mov: movel ? 30 + r() * 40 : 0,
+      fase: r() * Math.PI * 2,
       passou: arquivado,
       arquivado,
       garras,
@@ -459,36 +541,34 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
     pilares.push(p);
     if (arquivado) {
       // Arquivo com moedas: parte das moedas da coluna arquivada vem até você
-      if (Math.random() < 0.45)
+      if (r() < 0.45)
         for (let i = 0; i < 3; i++)
-          if (Math.random() < ef("arquivamento")) {
+          if (r() < ef("arquivamento")) {
             nMoedas++;
             sugarMoeda(Math.min(x, W - 20), vao, i * 0.05);
           }
       return;
     }
     // moedas em arco no vão
-    if (Math.random() < 0.45) for (let i = -1; i <= 1; i++) moedas.push({ x: x + i * 26, y: vao - Math.abs(i) * 10, pega: false, fase: Math.random() * 6 });
+    if (r() < 0.45) for (let i = -1; i <= 1; i++) moedas.push({ x: x + i * 26, y: vao - Math.abs(i) * 10, pega: false, fase: r() * 6 });
     // orbe de poder, a cada 6–11 pilares
-    if (orbesLigados && --proxOrbe <= 0) {
-      proxOrbe = 6 + Math.floor(Math.random() * 6);
-      // a Força da Revisão Criminal sobe o limite de vidas com que ela ainda aparece
-      const geral = PODERES.filter((q) => !q.personagem && !(q.id === "revisao" && vidas >= 2 + fo("revisao")));
-      const proprio = PODERES.filter((q) => q.personagem === personagem.id);
-      const pool = [...geral, ...proprio, ...proprio];
+    if (orbesLigados && (pista ? pista.temOrbe(k) : --proxOrbe <= 0)) {
+      proxOrbe = 6 + Math.floor(r() * 6);
+      // a Força da Revisão Criminal sobe o limite de vidas com que ela ainda aparece; no online entram os só de ataque
+      const pool = poderesDoOrbe({ personagem: personagem.id, revisao: vidas < 2 + fo("revisao"), online: !!pista, soAtaque: !!multiOpc?.soAtaque });
       // a Frequência das melhorias pesa no sorteio, e o orbe desse poder balança mais
       const pesos = pool.map((q) => pesoNoOrbe(q.id, melhorias));
-      let r = Math.random() * pesos.reduce((a, b) => a + b, 0);
+      let sorteio = r() * pesos.reduce((a, b) => a + b, 0);
       let poder = pool[pool.length - 1];
       for (let i = 0; i < pool.length; i++) {
-        r -= pesos[i];
-        if (r <= 0) {
+        sorteio -= pesos[i];
+        if (sorteio <= 0) {
           poder = pool[i];
           break;
         }
       }
-      const y = opcoes.debug ? 320 : vao + (Math.random() - 0.5) * 60;
-      orbes.push({ x: x + ESPACO / 2, y, y0: y, amp: balancoOrbe(poder.id, melhorias), fase: Math.random() * 6, poder, pego: false });
+      const y = opcoes.debug ? 320 : vao + (r() - 0.5) * 60;
+      orbes.push({ x: x + ESPACO / 2, y, y0: y, amp: balancoOrbe(poder.id, melhorias), fase: r() * 6, poder, pego: false });
     }
   }
 
@@ -529,13 +609,50 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
     segmento = 0;
     clima = tema.climaFixo ?? "limpo";
     inicioSeg = performance.now();
-    for (let i = 0; i < 4; i++) novoPilar(W + 120 + i * ESPACO);
+    // a partida online: a pista nova (da semente da partida), o progresso e os ataques recebidos
+    pista = multiOpc ? criarPista(multiOpc.semente) : null;
+    geradas = 0;
+    golpes = new Map();
+    nomeGolpe = new Map();
+    corGolpe = new Map();
+    projeteis = [];
+    misseis = [];
+    copia = null;
+    ampMoveis = fracMetade = apagaoT = rachasPendentes = ligacaoT = 0;
+    vooContado = null;
+    vivoContado = true;
+    suavizar = new Map();
+    espectando = null;
+    aguardandoLargada = !!pista;
+    // a primeira coluna surge logo depois da borda da tela; no jogo online, à mesma distância do personagem para todos
+    // (numa tela estreita ela chegaria antes, e quem joga no celular sairia na frente)
+    const inicio = pista ? jog.x + DISTANCIA_LARGADA : W + 120;
+    for (let i = 0; i < 4; i++) novoPilar(inicio + i * ESPACO);
+    // a coluna k fica em jog.x + (k - prog) * ESPACO
+    prog = (jog.x - inicio) / ESPACO;
     mudarEstado("pronto");
   }
 
   function mudarEstado(e: typeof estado) {
     estado = e;
     host.estado(e === "morrendo" ? "jogando" : e);
+  }
+
+  /** O fim da partida (morte, ou o vencedor do jogo online): conta os pontos, a experiência e as moedas. */
+  function terminarPartida() {
+    mudarEstado("fim");
+    host.fimDeJogo({
+      pontos,
+      causa: semAsas ? "sol" : undefined,
+      extras: [
+        { rotulo: "Experiência", valor: Math.floor(xpRun), formato: "xp" },
+        { rotulo: "Moedas", valor: nMoedas, formato: "moedas" },
+      ],
+      progresso: { xp: Math.floor(xpRun), moedas: nMoedas },
+      perguntas: nPerguntas,
+      acertos: nAcertos,
+      duracaoSeg: Math.round((performance.now() - inicioSeg) / 1000),
+    });
   }
 
   // ---------------- partículas ----------------
@@ -552,13 +669,22 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
   // ---------------- entrada ----------------
   function bater() {
     toques.ultimoVoo = performance.now();
+    // jogo online: antes do fim da contagem, tocar não começa a partida
+    if (estado === "pronto" && aguardandoLargada) return;
     if (estado === "pronto") {
       mudarEstado("jogando");
       jog.graca = Math.max(jog.graca, 0.6);
     }
     if (estado !== "jogando") return;
-    jog.vy = IMPULSO * (ativos.has("pterossauro") ? 1.3 + ef("pterossauro") : 1) * fatorImpulso(ligados(), melhorias);
+    jog.vy = IMPULSO * (ativos.has("pterossauro") ? 1.3 + ef("pterossauro") : 1) * fatorImpulso(ligados(), melhorias) * (golpes.has("fraco") ? 0.72 : 1);
     jog.fase += 1.4;
+    // o Homônimo bate as asas junto com você
+    if (copia && copia.volta <= 0) {
+      copia.vy = jog.vy;
+      copia.fase += 1.4;
+    }
+    // a batida muda o voo: os outros ficam sabendo na hora
+    contarAosOutros(true);
     som.flap();
     // Asas de cera e pterossauro: a batida empurra para fora do círculo em volta do pássaro as partes das colunas que
     // ele toca; o recuo fica no novo lugar
@@ -765,20 +891,27 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
     ativos.set(p.id, duracaoPoder(p, melhorias));
   }
 
-  function perguntar(tipo: "poder" | "reviver", poder?: Poder) {
+  function perguntar(tipo: "poder" | "reviver", poder?: Poder | PoderOfensivo) {
     mudarEstado("pergunta");
+    // o poder só de ataque (jogo online) não tem arte 8-bit nem melhorias
+    const ofensivo = !!poder && ehOfensivo(poder);
     host
       .perguntar({
         tipo,
         poderId: poder?.id,
         poderNome: poder?.nome,
-        poderIcone: poder && (tema.id === "pixel" ? iconePoder(poder.id) : poder.icone),
+        poderIcone: poder && (ehOfensivo(poder) ? poder.icone : tema.id === "pixel" ? iconePoder(poder.id) : poder.icone),
         poderDescricao: poder?.descricao,
-        poderDuracao: poder && duracaoPoder(poder, melhorias),
-        carrega: poder?.personagem === personagem.id,
+        poderDuracao: poder && (ehOfensivo(poder) ? poder.duracao : duracaoPoder(poder, melhorias)),
+        carrega: !!poder && !ehOfensivo(poder) && poder.personagem === personagem.id,
+        soAtaque: ofensivo || undefined,
       })
-      .then((ok) => {
-        if (destruido) return;
+      .then((resposta) => {
+        // a partida pode ter acabado com a pergunta aberta (o vencedor do jogo online)
+        if (destruido || estado !== "pergunta") return;
+        const ok = typeof resposta === "boolean" ? resposta : resposta.acertou;
+        // mandou o poder como ataque: ele não vale para quem acertou
+        const atacou = typeof resposta !== "boolean" && !!resposta.atacou;
         nPerguntas++;
         if (ok) {
           nAcertos++;
@@ -786,7 +919,7 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
           som.certo();
         } else som.errado();
         if (tipo === "poder") {
-          if (ok && poder) {
+          if (ok && poder && !atacou && !ehOfensivo(poder)) {
             if (poder.personagem === personagem.id) carga = 1;
             else ativar(poder);
           }
@@ -854,7 +987,7 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
       if (!alvo || q.x < alvo.x) alvo = q;
     }
     if (!alvo) return;
-    const centro = alvo.vao + (alvo.mov ? Math.sin(alvo.fase) * alvo.mov : 0);
+    const centro = alvo.vao + Math.sin(alvo.fase) * (alvo.mov + ampMoveis);
     const erro = centro - jog.y;
     // Guia mais forte (Asas de Ouro)
     const mais = 1 + ef("leve");
@@ -985,9 +1118,246 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
     estado = "morrendo";
   }
 
+  // ---------------- partida online ----------------
+  /**
+   * Homônimo (ataque): a cópia falsa voa acima ou abaixo de você, bate as asas junto (ver bater) e cai com a mesma
+   * gravidade. Bateu numa coluna ou no chão, explode como você explodiria e volta logo depois, enquanto o ataque durar.
+   */
+  function atualizarCopia(cp: NonNullable<typeof copia>, dt: number, raio: number, gravidade: number, e: ReturnType<typeof efeitos>) {
+    if (cp.volta > 0) {
+      cp.volta -= dt;
+      if (cp.volta <= 0) {
+        cp.lado = Math.random() < 0.5 ? 1 : -1;
+        cp.y = Math.max(raio, Math.min(H - CHAO - raio, jog.y + cp.lado * 90));
+        if (Math.abs(cp.y - jog.y) < 60) cp.y = Math.max(raio, Math.min(H - CHAO - raio, jog.y - cp.lado * 90));
+        cp.vy = jog.vy;
+        cp.fase = jog.fase;
+      }
+      return;
+    }
+    cp.vy = Math.min(e.leve ? QUEDA_LEVE : 720, cp.vy + gravidade * dt);
+    cp.y += cp.vy * dt;
+    cp.fase += dt * (cp.vy < 0 ? 22 : 8);
+    if (cp.y < raio) {
+      cp.y = raio;
+      cp.vy = 0;
+    }
+    let bateu = cp.y > H - CHAO - raio;
+    for (const q of pilares) {
+      if (bateu) break;
+      if (q.arquivado || q.x < -LARG_COL) continue;
+      const { topo, base } = bordasDaColuna(q);
+      const hx = q.x - LARG_COL / 2 + 4;
+      bateu =
+        (topo > -50 && circuloRet(jog.x, cp.y, raio - 2, hx, -50, LARG_COL - 8, topo + 50)) ||
+        (base < H && circuloRet(jog.x, cp.y, raio - 2, hx, base, LARG_COL - 8, H));
+    }
+    if (bateu) {
+      explosao(jog.x, cp.y, 24, [tema.paleta.maleta.corpo, tema.paleta.asa.cor, tema.paleta.maleta.fivela], 260, 1);
+      efeito8("explosao", jog.x, cp.y);
+      cp.volta = 0.6;
+    }
+  }
+
+  /** Onde um jogador está agora: a conta do voo desde a última mensagem, com a correção suavizada. */
+  function posFantasma(f: Fantasma, agora: number): { y: number; p: number } {
+    const base = f.vivo ? preverVoo(f.voo, (agora - f.t) / 1000) : { y: f.voo.y, p: f.voo.p };
+    const s = suavizar.get(f.id);
+    const k = s ? 1 - (agora - s.t) / 150 : 0;
+    return k > 0 ? { y: base.y + s!.dy * k, p: base.p + s!.dp * k } : base;
+  }
+  const progressoDe = (f: Fantasma, agora: number) => posFantasma(f, agora).p;
+
+  /** Quem o espectador segue: o escolhido, se ainda estiver vivo; senão um aliado vivo, senão o primeiro vivo. */
+  const seguido = () =>
+    fantasmas.find((f) => f.id === espectando && f.vivo) ?? fantasmas.find((f) => f.vivo && f.aliado) ?? fantasmas.find((f) => f.vivo) ?? null;
+
+  /** Refaz as colunas em volta do progresso `p`: as mesmas da pista, onde quem está sendo seguido as vê. */
+  function reconstruirPista(p: number) {
+    pilares = [];
+    moedas = [];
+    orbes = [];
+    prog = p;
+    const kMin = Math.max(0, Math.ceil(p - (jog.x + LARG_COL) / ESPACO));
+    for (let k = kMin; jog.x + (k - p) * ESPACO < W + 60; k++) {
+      geradas = k;
+      novoPilar(jog.x + (k - p) * ESPACO);
+    }
+    nPilares = Math.max(0, Math.floor(p));
+  }
+
+  /** Eliminado, o jogador assiste: a pista anda com quem ele segue, que aparece no lugar dele. */
+  function seguirNaPista(dt: number) {
+    const f = seguido();
+    if (!f) {
+      off += 40 * dt;
+      return;
+    }
+    const alvo = progressoDe(f, performance.now());
+    const d = alvo - prog;
+    if (d > 6 || d < -2) reconstruirPista(alvo);
+    else {
+      const dx = d * ESPACO * Math.min(1, dt * 6);
+      prog += dx / ESPACO;
+      off += dx;
+      for (const q of pilares) q.x -= dx;
+      for (const m of moedas) m.x -= dx;
+      for (const o of orbes) o.x -= dx;
+      pilares = pilares.filter((q) => q.x > -LARG_COL);
+      moedas = moedas.filter((m) => m.x > -30);
+      orbes = orbes.filter((o) => o.x > -30);
+      const ultimoX = pilares.length ? pilares[pilares.length - 1].x : -Infinity;
+      if (ultimoX < W + 40 - ESPACO + LARG_COL) novoPilar(Math.max(W + 60, ultimoX + ESPACO));
+      nPilares = Math.max(0, Math.floor(prog));
+    }
+    seguidoY += (posFantasma(f, performance.now()).y * (H - CHAO) - seguidoY) * Math.min(1, dt * 20);
+    jog.fase += dt * 12;
+  }
+
+  /**
+   * Um ataque que chegou: voa de quem o lançou até você, na cor dele, e vale quando chega. O Agravo suspende o ataque
+   * (como suspende uma penalidade). As moedas do Bloqueio de bens saem já, para voltarem a quem lançou.
+   */
+  function receberAtaque(a: AtaqueRecebido): number {
+    if (!ehEfeitoAtaque(a.efeito) || (estado !== "jogando" && estado !== "pronto" && estado !== "pergunta" && estado !== "pausado")) return 0;
+    if (agravo(`O recurso suspendeu o ataque de ${a.de}.`)) return 0;
+    const tomadas = a.efeito === "penhorar" ? Math.min(MOEDAS_PENHORA, Math.max(0, nMoedas - voos.length)) : 0;
+    nMoedas -= tomadas;
+    if (estado !== "jogando") {
+      aplicarAtaque(a, tomadas);
+      return tomadas;
+    }
+    // de onde ele vem: do adversário, se ele está na tela; senão da borda do lado dele (à frente ou atrás)
+    const f = fantasmas.find((x) => x.id === a.deId);
+    let x0 = W + 20;
+    let y0 = jog.y;
+    if (f) {
+      x0 = Math.max(-20, Math.min(W + 20, jog.x + (progressoDe(f, performance.now()) - prog) * ESPACO));
+      y0 = posFantasma(f, performance.now()).y * (H - CHAO);
+    }
+    projeteis.push({ x0, y0, t: 0, dur: 0.6, a, tomadas });
+    return tomadas;
+  }
+
+  /** O ataque chegou: o efeito, o aviso (na cor de quem lançou) e o estouro. */
+  function aplicarAtaque(a: AtaqueRecebido, tomadas: number) {
+    const efeito = a.efeito;
+    if (!ehEfeitoAtaque(efeito)) return;
+    let texto = "";
+    if (efeito === "missil") {
+      misseis.push(criarMissil(jog.y, W, a.cor));
+      texto = "desvie do míssil!";
+    } else if (efeito === "penhorar") {
+      texto = tomadas ? `levou ${tomadas} moedas suas.` : "não havia moedas para levar.";
+    } else if (efeito === "tirar-vida") {
+      texto = vidas > 0 ? "você perdeu uma vida extra." : "você não tinha vida extra.";
+      vidas = Math.max(0, vidas - 1);
+    } else if (efeito === "custas") {
+      const pagas = Math.min(MOEDAS_CUSTAS, Math.max(0, nMoedas - voos.length));
+      nMoedas -= pagas;
+      texto = pagas ? `você pagou ${pagas} moedas de custas.` : "não havia moedas para pagar.";
+    } else if (efeito === "rachar") {
+      // as que ainda não apareceram na tela racham já; as que faltarem, quando surgirem
+      let n = COLUNAS_EMENDA;
+      for (const q of [...pilares].sort((a, b) => a.x - b.x)) {
+        if (n <= 0) break;
+        if (q.passou || q.arquivado || q.rachada || q.x <= W) continue;
+        q.rachada = true;
+        n--;
+      }
+      rachasPendentes += n;
+      texto = `as próximas ${COLUNAS_EMENDA} colunas vêm rachadas.`;
+    } else if (efeito === "cancelar") {
+      const ligados = ativos.size;
+      ativos.clear();
+      texto = ligados ? "os seus poderes ligados acabaram." : "você não tinha poder ligado.";
+    } else {
+      golpes.set(efeito, DURACAO_EFEITO[efeito]);
+      nomeGolpe.set(efeito, a.nome);
+      corGolpe.set(efeito, a.cor);
+      if (efeito === "piscar") apagaoT = 0;
+      if (efeito === "ligacao") {
+        ligacaoT = 0;
+        // a ligação cobre a metade da tela em que você está
+        ladoLigacao = jog.y < (H - CHAO) / 2 ? -1 : 1;
+      }
+      if (efeito === "homonimo") {
+        const lado = Math.random() < 0.5 ? 1 : -1;
+        copia = { y: jog.y, vy: jog.vy, fase: jog.fase, lado, volta: 0.05 };
+      }
+      texto = {
+        crescer: "você ficou maior.",
+        acelerar: "o seu mundo ficou mais rápido.",
+        piscar: "a sua tela vai apagar.",
+        homonimo: "há uma cópia falsa sua voando junto.",
+        pesado: "você está mais pesado.",
+        metade: "as colunas valem metade.",
+        moveis: "as colunas começaram a se mexer.",
+        ligacao: "o cliente está ligando.",
+        fraco: "as suas batidas de asas saem mais fracas.",
+      }[efeito];
+    }
+    som.batida();
+    tremor = reduzido ? 0 : 3;
+    explosao(jog.x, jog.y, 14, [a.cor, "#ffffff"], 160);
+    aviso = { titulo: a.nome, texto: `${a.de}: ${texto}`, cor: a.cor };
+    avisoAte = performance.now() + 3500;
+    enviarHud();
+  }
+
+  /** O voo de agora, em unidades que valem em qualquer tela (ver Voo). */
+  function vooAgora(): Voo {
+    const alto = H - CHAO;
+    const parado = estado !== "jogando";
+    return {
+      p: prog,
+      vp: parado ? 0 : velocidade() / ESPACO,
+      y: jog.y / alto,
+      vy: parado ? 0 : jog.vy / alto,
+      g: parado ? 0 : gravidadeAtual() / alto,
+      vmax: (efeitos().leve ? QUEDA_LEVE : 720) / alto,
+      parado,
+    };
+  }
+
+  /**
+   * Conta o voo aos outros só quando é preciso: na batida de asas (`forcar`), quando o mundo para ou volta, na
+   * eliminação, quando a conta deles (preverVoo) se afasta de onde você está (mais de 3 px na altura ou 2% de coluna:
+   * teto, colisão, Asas de Ouro, velocidade nova…) e, como sinal de vida, a cada 2 s.
+   */
+  function contarAosOutros(forcar = false) {
+    if (!pista || !host.multi) return;
+    // roda a cada quadro: a conferência usa só o que já está calculado (a altura e o avanço); o voo inteiro (velocidade,
+    // gravidade, efeitos) só é montado quando vai sair
+    const agora = performance.now();
+    const vivo = estado !== "morrendo" && estado !== "fim" && estado !== "espectador";
+    const parado = estado !== "jogando";
+    const desde = (agora - vooContadoT) / 1000;
+    let motivo: keyof typeof envios | null = forcar
+      ? "batida"
+      : !vooContado || vivo !== vivoContado || parado !== vooContado.parado
+        ? "estado"
+        : desde >= 2
+          ? "vida"
+          : null;
+    if (!motivo && vivo && !parado && desde >= 0.04) {
+      const conta = preverVoo(vooContado!, relogioJogo - vooContadoJogo);
+      motivo = Math.abs(conta.y * (H - CHAO) - jog.y) > 3 ? "altura" : Math.abs(conta.p - prog) > 0.02 ? "pista" : null;
+    }
+    if (!motivo) return;
+    const v = vooAgora();
+    envios[motivo]++;
+    vooContado = v;
+    vooContadoT = agora;
+    vooContadoJogo = relogioJogo;
+    vivoContado = vivo;
+    host.multi({ voo: v, vivo, pontos });
+  }
+
   /** Bordas de cima e de baixo da coluna onde ela está de fato: com o recolhimento do galope e o recuo da batida. */
   function bordasDaColuna(q: Pilar): { topo: number; base: number } {
-    const centro = q.vao + (q.mov ? Math.sin(q.fase) * q.mov : 0);
+    // Recurso pendente (ataque): todas as colunas sobem e descem um pouco
+    const centro = q.vao + Math.sin(q.fase) * (q.mov + ampMoveis);
     const { topo, base } = bordasRecolhidas(centro - q.abertura / 2, centro + q.abertura / 2, q.recolhido, H);
     return { topo: topo - q.deslocTopo, base: base + q.deslocBase };
   }
@@ -1068,6 +1438,10 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
       off += 40 * dt;
       return;
     }
+    if (estado === "espectador") {
+      seguirNaPista(dt);
+      return;
+    }
     if (estado === "morrendo") {
       morteT += dt;
       jog.vy += GRAVIDADE * dt;
@@ -1078,21 +1452,7 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
         a.y = Math.min(H - CHAO - 14, a.y + a.vy * dt);
         a.ang += a.va * dt;
       }
-      if (morteT > 0.9) {
-        mudarEstado("fim");
-        host.fimDeJogo({
-          pontos,
-          causa: semAsas ? "sol" : undefined,
-          extras: [
-            { rotulo: "Experiência", valor: Math.floor(xpRun), formato: "xp" },
-            { rotulo: "Moedas", valor: nMoedas, formato: "moedas" },
-          ],
-          progresso: { xp: Math.floor(xpRun), moedas: nMoedas },
-          perguntas: nPerguntas,
-          acertos: nAcertos,
-          duracaoSeg: Math.round((performance.now() - inicioSeg) / 1000),
-        });
-      }
+      if (morteT > 0.9) terminarPartida();
       return;
     }
     if (estado !== "jogando") return;
@@ -1122,6 +1482,18 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
     }
     if (atrasoColuna > 0) atrasoColuna -= dt;
     if (pulsos.length) soltarPulso(pulsos);
+    // ataques recebidos (jogo online)
+    for (const [id, rest] of golpes) {
+      if (rest - dt > 0) golpes.set(id, rest - dt);
+      else {
+        golpes.delete(id);
+        corGolpe.delete(id);
+        if (id === "homonimo") copia = null;
+      }
+    }
+    if (golpes.has("piscar")) apagaoT += dt;
+    if (golpes.has("ligacao")) ligacaoT += dt;
+    ampMoveis += ((golpes.has("moveis") ? 34 : 0) - ampMoveis) * Math.min(1, dt * 2);
     const proprio = poderDoPersonagem();
     if (proprio && !ativos.has(proprio.id) && carga < 1) {
       carga = Math.min(1, carga + dt / segundosCarga(proprio.id, melhorias));
@@ -1140,12 +1512,12 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
     // jogador
     relogioJogo += dt;
     surpresa = passoSurpresa(surpresa, relogioJogo, pontos);
-    const gravidade = GRAVIDADE * fatorGravidade(ligados(), melhorias) * (1 + ressaca("ressaca-gravidade"));
+    const gravidade = gravidadeAtual();
     jog.vy = Math.min(e.leve ? QUEDA_LEVE : 720, jog.vy + gravidade * dt);
     if (e.leve) guiar(dt);
     jog.y += jog.vy * dt;
     jog.fase += dt * (jog.vy < 0 ? 22 : 8);
-    const raio = RAIO * (e.mini ? 0.6 - ef("mini") : 1);
+    const raio = RAIO * (e.mini ? 0.6 - ef("mini") : 1) * fatorCrescer();
     // Visual das melhorias (nível 3): o rastro do poder ligado fica para trás, nas cores do estilo
     const aura = auraAtiva();
     if (aura && aura.nivel >= 3 && !reduzido && (rastroT -= dt) <= 0) {
@@ -1186,6 +1558,7 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
     // mundo
     const v = velocidade();
     off += v * dt;
+    prog += (v * dt) / ESPACO;
     if (marcaRecordeX !== null) marcaRecordeX -= v * dt;
     for (const p of pilares) {
       p.x -= v * dt;
@@ -1199,13 +1572,14 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
         if (p.x < W * 0.72 && primeiraVez(p, "arquivo")) momentoNaColuna("arquivamento", p);
         continue;
       }
-      if (p.mov && !e.congelar) p.fase += dt * 1.6 * (1 + ressaca("ressaca-moveis"));
+      if ((p.mov || ampMoveis > 0.5) && !e.congelar) p.fase += dt * 1.6 * (1 + ressaca("ressaca-moveis"));
       // as melhorias mexem no vão: Mais aberto (Trânsito em Julgado), rachadas mais estreitas (Presunção) e a ressaca
       // do Equilíbrio
       const alvoAb =
         (p.rachada ? aberturaBase() * (2 / 3) - (e.presuncao ? contra("presuncao", "rachada-estreita") : 0) : aberturaBase()) +
         (e.congelar ? 34 + ef("congelar") : 0) +
-        (e.equilibrio ? 36 : 0) -
+        (e.equilibrio ? 36 : 0) +
+        (golpes.has("crescer") ? VAO_CRESCER : 0) -
         ressaca("ressaca-vaos");
       p.abertura += (alvoAb - p.abertura) * Math.min(1, dt * 3);
       // Vãos alinhados (Equilíbrio): o vão se aproxima do meio enquanto dura, e depois volta
@@ -1215,7 +1589,13 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
         p.passou = true;
         nPilares++;
         xpRun += MULTIPLICADOR_XP[nivel] * (ativos.has("sabedoria") ? 2 + ef("sabedoria") : 1) * fatorXp(ligados(), melhorias);
-        pontos += pontosDaColuna(e, p);
+        if (golpes.has("metade")) {
+          // Crime continuado (ataque): a coluna vale metade; as metades somam
+          fracMetade += pontosDaColuna(e, p) / 2;
+          const inteiros = Math.floor(fracMetade);
+          fracMetade -= inteiros;
+          pontos += inteiros;
+        } else pontos += pontosDaColuna(e, p);
         // os momentos do Visual de cada coluna passada
         if (e.dobro) momentoNaColuna("dobro", p);
         if (e.dosimetria) momentoNaColuna("dosimetria", p);
@@ -1321,6 +1701,30 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
       }
     }
     moedas = moedas.filter((m) => !m.pega && m.x > -30);
+
+    // mísseis recebidos (Honorários indeferidos, Mandado de prisão): batem como uma coluna
+    for (const m of misseis) {
+      passoMissil(m, dt, v);
+      if (m.fim || m.aviso > 0) continue;
+      if ((m.x - jog.x) ** 2 + (m.y - jog.y) ** 2 < (raio + RAIO_MISSIL) ** 2) {
+        m.fim = true;
+        explosao(m.x, m.y, 22, ["#8e44ad", "#f1c40f", "#ffffff"], 240);
+        efeito8("explosao", m.x, m.y);
+        colidiu();
+        if (estado !== "jogando") return;
+      }
+    }
+    misseis = misseis.filter((m) => !m.fim);
+    if (copia) atualizarCopia(copia, dt, raio, gravidade, e);
+    // os ataques voando até você: valem quando chegam
+    for (const pj of projeteis) {
+      pj.t += dt;
+      if (pj.t >= pj.dur) {
+        pj.t = -1;
+        aplicarAtaque(pj.a, pj.tomadas);
+      }
+    }
+    projeteis = projeteis.filter((pj) => pj.t >= 0);
     // moedas sugadas: cada voo avança e, ao chegar, o contador sobe (ver enviarHud)
     voos = voos.filter((v) => !avancarVoo(v, dt));
 
@@ -1504,6 +1908,38 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
     }
   }
 
+  /**
+   * Os outros jogadores, transparentes, onde estão na pista em relação a você: a mesma coluna da pista fica no mesmo
+   * lugar da tela para todos. Quem está fora da tela vira uma seta na borda, com quantas colunas à frente (ou atrás).
+   */
+  function desenharFantasmas(c: Ctx, sb: number) {
+    const agora = performance.now();
+    const seguidoId = estado === "espectador" ? seguido()?.id : undefined;
+    for (const f of fantasmas) {
+      if (!f.vivo || f.id === seguidoId) continue;
+      const pos = posFantasma(f, agora);
+      const pf = pos.p;
+      const x = jog.x + (pf - prog) * ESPACO;
+      const y = Math.max(20, Math.min(H - CHAO - 20, pos.y * (H - CHAO)));
+      if (x > -30 && x < W + 30) {
+        // as asas batem rápido subindo e devagar caindo, como as suas
+        const vy = Math.min(f.voo.vmax, f.voo.vy + f.voo.g * Math.min(4, (agora - f.t) / 1000));
+        c.save();
+        c.globalAlpha = 0.32;
+        c.translate(x, y);
+        c.rotate(f.voo.parado ? 0 : Math.max(-0.45, Math.min(1.1, (vy * (H - CHAO)) / 650)));
+        c.scale(0.9, 0.9);
+        desenharPersonagem(c, f.personagem, tema, tempo * (vy < 0 ? 22 : 8), tempo, sb);
+        c.restore();
+        etiqueta(c, x, y - 32, f.voo.parado ? `${f.nome} ?` : f.nome, f.cor, 0.7);
+      } else {
+        const lado = x >= W + 30 ? 1 : -1;
+        // abaixo da faixa do HUD (os poderes e os contadores)
+        setaFora(c, lado === 1 ? W - 14 : 14, Math.max(90, y), lado, f.nome, Math.round(pf - prog), f.cor, 0.75);
+      }
+    }
+  }
+
   function desenhar() {
     const alvo = tema.escala && lowCtx ? lowCtx : ctx;
     if (tema.escala && lowCtx && low) {
@@ -1641,6 +2077,12 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
       if (arte.complete && arte.naturalWidth) c.drawImage(arte, o.x - 16, o.y - 16, 32, 32);
     }
 
+    // os outros jogadores da partida online, transparentes (atrás de você)
+    if (pista && (verFantasmas || estado === "espectador")) {
+      const tf = opcoes.debug ? performance.now() : 0;
+      desenharFantasmas(c, sb);
+      if (opcoes.debug) medir(medidas.fantasmas, performance.now() - tf);
+    }
     desenharMecanicas(c);
     desenharMomentos(c, "atras");
     // jogador
@@ -1653,35 +2095,94 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
       desenharAsaSolta(c, tema, a.ang, a.atras);
       c.restore();
     }
-    c.save();
-    c.translate(jog.x, jog.y);
-    c.rotate(Math.max(-0.45, Math.min(1.1, jog.vy / 650)));
-    const s = e.mini ? 0.6 - ef("mini") : 1;
-    c.scale(s, s);
-    // a aura do poder ligado (trilha Visual das melhorias), nas cores do estilo
-    const aura = auraAtiva();
-    if (e.fantasma) c.globalAlpha = 0.45;
-    if (jog.graca > 0 && Math.floor(jog.graca * 12) % 2 === 0) c.globalAlpha *= 0.4;
-    if (e.leve) {
-      c.fillStyle = "rgba(240,199,126,0.35)";
-      c.beginPath();
-      c.arc(0, -6, 34, 0, Math.PI * 2);
-      c.fill();
+    // eliminado (jogo online): no lugar do personagem, quem está sendo seguido
+    const assistido = estado === "espectador" ? seguido() : null;
+    if (estado === "espectador") {
+      if (assistido) {
+        c.save();
+        c.translate(jog.x, seguidoY);
+        desenharPersonagem(c, assistido.personagem, tema, jog.fase, tempo, sb);
+        c.restore();
+        etiqueta(c, jog.x, seguidoY - 36, assistido.nome, assistido.cor);
+      }
+    } else {
+      c.save();
+      c.translate(jog.x, jog.y);
+      c.rotate(Math.max(-0.45, Math.min(1.1, jog.vy / 650)));
+      const s = (e.mini ? 0.6 - ef("mini") : 1) * fatorCrescer();
+      c.scale(s, s);
+      // a aura do poder ligado (trilha Visual das melhorias), nas cores do estilo
+      const aura = auraAtiva();
+      if (e.fantasma) c.globalAlpha = 0.45;
+      if (jog.graca > 0 && Math.floor(jog.graca * 12) % 2 === 0) c.globalAlpha *= 0.4;
+      if (e.leve) {
+        c.fillStyle = "rgba(240,199,126,0.35)";
+        c.beginPath();
+        c.arc(0, -6, 34, 0, Math.PI * 2);
+        c.fill();
+      }
+      if (aura) auraAtras(c, aura.nivel, aura.cores, tempo);
+      desenharPersonagem(c, personagem.id, tema, jog.fase, tempo, sb, e.sabedoria, semAsas);
+      c.globalAlpha = 1;
+      if (aura) auraFrente(c, aura.nivel, aura.cores, tempo, aura.motivo, arteDoPoder(aura.id));
+      if (e.escudo) {
+        c.strokeStyle = "rgba(90,158,214,0.9)";
+        c.lineWidth = 3;
+        c.beginPath();
+        c.arc(0, -2, 34 + Math.sin(tempo * 8) * 2, 0, Math.PI * 2);
+        c.stroke();
+        c.fillStyle = "rgba(90,158,214,0.15)";
+        c.fill();
+      }
+      c.restore();
+      // o Homônimo: a cópia falsa, igual a você
+      if (copia && copia.volta <= 0) {
+        c.save();
+        c.translate(jog.x, copia.y);
+        c.rotate(Math.max(-0.45, Math.min(1.1, copia.vy / 650)));
+        c.scale(s, s);
+        // a cópia brilha na cor de quem lançou o Homônimo
+        c.shadowColor = corGolpe.get("homonimo") ?? "#ffffff";
+        c.shadowBlur = 16;
+        desenharPersonagem(c, personagem.id, tema, copia.fase, tempo, sb, e.sabedoria, semAsas);
+        c.restore();
+      }
+      // os ataques que duram: um anel tracejado em volta de você, na cor de quem lançou cada um
+      let anel = 0;
+      for (const [efeito, cor] of corGolpe) {
+        if (!golpes.has(efeito) || efeito === "homonimo" || efeito === "piscar" || efeito === "ligacao") continue;
+        c.save();
+        c.strokeStyle = cor;
+        c.lineWidth = 3;
+        c.globalAlpha = 0.85;
+        c.setLineDash([7, 6]);
+        c.lineDashOffset = -tempo * 30;
+        c.beginPath();
+        c.arc(jog.x, jog.y - 2, (32 + anel * 7) * s, 0, Math.PI * 2);
+        c.stroke();
+        c.restore();
+        anel++;
+      }
     }
-    if (aura) auraAtras(c, aura.nivel, aura.cores, tempo);
-    desenharPersonagem(c, personagem.id, tema, jog.fase, tempo, sb, e.sabedoria, semAsas);
-    c.globalAlpha = 1;
-    if (aura) auraFrente(c, aura.nivel, aura.cores, tempo, aura.motivo, arteDoPoder(aura.id));
-    if (e.escudo) {
-      c.strokeStyle = "rgba(90,158,214,0.9)";
-      c.lineWidth = 3;
-      c.beginPath();
-      c.arc(0, -2, 34 + Math.sin(tempo * 8) * 2, 0, Math.PI * 2);
-      c.stroke();
-      c.fillStyle = "rgba(90,158,214,0.15)";
-      c.fill();
+    for (const m of misseis) desenharMissil(c, m, W, tempo);
+    for (const pj of projeteis) desenharProjetil(c, pj.x0, pj.y0, jog.x, jog.y, Math.min(1, pj.t / pj.dur), pj.a.cor);
+    // Prazo fatal (acelerar): riscos de velocidade cruzando a tela, na cor de quem lançou
+    const corPressa = golpes.has("acelerar") ? corGolpe.get("acelerar") : undefined;
+    if (corPressa && !reduzido) {
+      c.save();
+      c.strokeStyle = corPressa;
+      c.globalAlpha = 0.45;
+      c.lineWidth = 2;
+      for (let i = 0; i < 7; i++) {
+        const y = ((i + 0.5) / 7) * (H - CHAO);
+        const x = W - ((tempo * 900 + i * 173) % (W + 200));
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(x + 80, y);
+        c.stroke();
+      }
+      c.restore();
     }
-    c.restore();
 
     // partículas
     for (const q of parts) {
@@ -1750,6 +2251,11 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
       c.fillStyle = `rgba(255,255,255,${Math.max(0, flash) * 0.7})`;
       c.fillRect(0, 0, W, H);
     }
+    // Cliente ligando (ataque): a ligação cobre metade da tela
+    if (golpes.has("ligacao"))
+      desenharLigacao(c, W, H - CHAO, ladoLigacao, ligacaoT, corGolpe.get("ligacao") ?? "#27ae60", reduzido, golpes.get("ligacao") ?? 0);
+    // PJe fora do ar (ataque): a tela apaga e volta, devagar
+    if (golpes.has("piscar")) desenharApagao(c, W, H, opacidadeApagao(apagaoT, reduzido), tempo, nomeGolpe.get("piscar") ?? "PJe fora do ar", corGolpe.get("piscar") ?? "#5dade2");
     // aviso de recorde quebrado: por cima de tudo que é do mundo, antes da cópia do buffer do tema Pixel
     if (avisoRecordeT > 0) desenharAvisoRecorde(c, tema.paleta.recorde, W, avisoRecordeT, tempo);
     c.restore();
@@ -1764,9 +2270,17 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
   }
 
   // ---------------- laço ----------------
+  // só em ?debug=1: quanto cada quadro levou (o trabalho do motor) e o intervalo entre quadros, para medir a fluidez
+  const medidas = { trabalho: [] as number[], intervalo: [] as number[], fantasmas: [] as number[] };
+  const medir = (lista: number[], v: number) => {
+    lista.push(v);
+    if (lista.length > 600) lista.shift();
+  };
   function quadro(agora: number) {
     if (destruido) return;
     raf = requestAnimationFrame(quadro);
+    const t0 = opcoes.debug ? performance.now() : 0;
+    if (opcoes.debug && ultimo) medir(medidas.intervalo, agora - ultimo);
     const dt = Math.min(0.1, (agora - (ultimo || agora)) / 1000);
     ultimo = agora;
     if (paradoDebug) acum = 0;
@@ -1781,9 +2295,11 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
       atualizarClima(dt);
       tempo += dt;
     }
+    contarAosOutros();
     if (estado === "pausado" && !redesenhar) return;
     redesenhar = false;
     desenhar();
+    if (opcoes.debug) medir(medidas.trabalho, performance.now() - t0);
   }
 
   const ro = new ResizeObserver(() => redimensionar());
@@ -1829,6 +2345,8 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
       if (o.movimentoReduzido !== undefined) reduzido = o.movimentoReduzido;
       if (o.autoPoder !== undefined) autoPoder = o.autoPoder;
       if (o.melhorias) melhorias = o.melhorias;
+      // a semente da pista vale a partir da próxima partida (iniciar)
+      if (o.multi !== undefined) multiOpc = o.multi;
     },
     ganharMoedas(n, xp = 0) {
       nMoedas += n;
@@ -1838,6 +2356,56 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
     },
     usarPoderProprio() {
       usarPoder();
+    },
+    multi: {
+      fantasmas(f) {
+        const agora = performance.now();
+        for (const novo of f) {
+          const velho = fantasmas.find((x) => x.id === novo.id);
+          if (!velho || velho.t === novo.t || !novo.vivo) continue;
+          const a = posFantasma(velho, agora);
+          const b = preverVoo(novo.voo, (agora - novo.t) / 1000);
+          // só correções pequenas são suavizadas; um salto (o jogador renasceu no meio da tela) aparece de uma vez
+          if (Math.abs(a.y - b.y) < 0.2 && Math.abs(a.p - b.p) < 1) suavizar.set(novo.id, { dy: a.y - b.y, dp: a.p - b.p, t: agora });
+        }
+        fantasmas = f;
+      },
+      mostrarFantasmas(sim) {
+        verFantasmas = sim;
+      },
+      ataque: (a) => receberAtaque(a),
+      largar() {
+        if (!aguardandoLargada) return;
+        aguardandoLargada = false;
+        if (estado === "pronto") bater();
+      },
+      espectar(id) {
+        espectando = id;
+        if (estado !== "fim" && estado !== "espectador") return;
+        if (estado === "fim") {
+          // a pista passa a andar com quem é seguido: sem moedas, orbes, ataques e cópia do jogador eliminado
+          golpes = new Map();
+          corGolpe = new Map();
+          projeteis = [];
+          rachasPendentes = 0;
+          misseis = [];
+          copia = null;
+          ampMoveis = 0;
+          colunasArquivar = colunasGarras = atrasoColuna = 0;
+          ativos = new Map();
+          const f = seguido();
+          if (f) {
+            seguidoY = posFantasma(f, performance.now()).y * (H - CHAO);
+            reconstruirPista(progressoDe(f, performance.now()));
+          }
+          ultimo = 0;
+          mudarEstado("espectador");
+        }
+      },
+      encerrar() {
+        if (estado === "fim" || estado === "espectador") return;
+        terminarPartida();
+      },
     },
     destruir() {
       destruido = true;
@@ -1871,6 +2439,11 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
         if (!v) orbes = [];
       },
       ativar: (id: string) => ativar(poderPorId(id)),
+      // abre a pergunta de um poder, como se o orbe tivesse sido pego (para testar a escolha do ataque no online)
+      pergunta: (id: string) => {
+        const p = PODERES.find((q) => q.id === id) ?? PODERES_OFENSIVOS.find((q) => q.id === id);
+        if (p && estado === "jogando") perguntar("poder", p);
+      },
       // mostra agora o momento do Visual de um poder, no nível comprado (para capturas): na próxima coluna à frente, se
       // for de coluna
       momento: (id: string) => {
@@ -1919,7 +2492,24 @@ export function criarJogo(canvas: HTMLCanvasElement, host: GameHostApi, opcoes: 
         velocidade: velocidade(),
         velocidadeBase: 165 + Math.min(nPilares, 60) * 2,
         gravidade: GRAVIDADE,
-        raio: RAIO * (efeitos().mini ? 0.6 - ef("mini") : 1),
+        raio: RAIO * (efeitos().mini ? 0.6 - ef("mini") : 1) * fatorCrescer(),
+        golpes: Object.fromEntries(golpes),
+        copia: copia ? { y: copia.y, volta: copia.volta } : null,
+        misseis: misseis.length,
+        orbes: orbes.map((o) => o.poder.id),
+        soAtaque: !!multiOpc?.soAtaque,
+        rachadasAFrente: pilares.filter((q) => !q.passou && q.rachada).length,
+        rachasPendentes,
+        prog,
+        // onde cada adversário está desenhado agora (fração da altura e colunas), e a minha altura na mesma medida
+        fantasmas: fantasmas.map((f) => ({ id: f.id, ...posFantasma(f, performance.now()) })),
+        yNorm: jog.y / (H - CHAO),
+        envios: { ...envios },
+        medidas: {
+          trabalho: [...medidas.trabalho],
+          intervalo: [...medidas.intervalo],
+          fantasmas: [...medidas.fantasmas],
+        },
         graca: jog.graca,
         segundosCarga: poderDoPersonagem() ? segundosCarga(poderDoPersonagem()!.id, melhorias) : null,
         aberturaBase: aberturaBase(),

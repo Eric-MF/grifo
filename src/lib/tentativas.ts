@@ -1,5 +1,5 @@
 // Rascunhos e tentativas do simulador, guardados só no navegador.
-import type { ResultadoExame } from "./correcao/grader";
+import { NOTA_CORTE, type ResultadoExame } from "./correcao/grader";
 import type { ResultadoIA } from "./ia/types";
 import { gravarJSON, lerJSON, remover } from "./storage";
 
@@ -44,7 +44,20 @@ export const lerRascunho = (exameId: string) => lerJSON<Rascunho | null>(kRascun
 export const salvarRascunho = (exameId: string, r: Rascunho) => gravarJSON(kRascunho(exameId), r);
 export const apagarRascunho = (exameId: string) => remover(kRascunho(exameId));
 
-export const listarTentativas = () => lerJSON<Tentativa[]>(K_TENTATIVAS, []);
+/**
+ * As tentativas antigas zeravam a peça inadequada; hoje a nota é a real (o aviso diz que na prova seria zero). Ao ler,
+ * a peça volta à nota dos itens e o total é refeito; o resto da tentativa fica como estava.
+ */
+function semPecaZerada(t: Tentativa): Tentativa {
+  const r = t?.resultado;
+  const peca = r?.partes?.[0];
+  if (!peca || peca.aviso?.tipo !== "inadequada" || !(peca.obtidoBruto > peca.obtido)) return t;
+  const partes = r.partes.map((p, i) => (i === 0 ? { ...p, obtido: p.obtidoBruto } : p));
+  const total = Math.round(partes.reduce((s, p) => s + p.obtido, 0) * 100) / 100;
+  return { ...t, resultado: { ...r, partes, total, aprovado: total >= NOTA_CORTE } };
+}
+
+export const listarTentativas = () => lerJSON<Tentativa[]>(K_TENTATIVAS, []).map(semPecaZerada);
 const gravarTentativas = (todas: Tentativa[]) => gravarJSON(K_TENTATIVAS, todas.slice(0, MAX));
 
 /** Devolve false se o navegador não tinha espaço para guardar a tentativa. */

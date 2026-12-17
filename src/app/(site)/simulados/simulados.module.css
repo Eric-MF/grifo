@@ -219,3 +219,12 @@
 .sugestaoMotivo span { color: var(--muted); font-size: 0.8rem; }
 .linkBotao { padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .sugestao .btn { margin-top: 0.25rem; }
+
+/* o simulado aleatório: o mesmo cartão da sugestão, no tom do destaque */
+.sorteio {
+  display: grid; gap: 0.3rem; justify-items: start; padding: 0.8rem 0.95rem; border-radius: 12px;
+  border: 1px dashed color-mix(in srgb, var(--primary) 45%, var(--border)); background: var(--surface);
+}
+.sorteio .btn { margin-top: 0.25rem; }
+.incluirFeitos { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 32px; font-size: 0.86rem; cursor: pointer; }
+.incluirFeitos input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }

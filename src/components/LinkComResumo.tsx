@@ -88,7 +88,8 @@ export function LinkComResumo({ href, label, className, tipo, totalSimulados }: 
         createPortal(
           <div
             className={styles.cartao}
-            style={{ left: pos.x, top: pos.y, width: LARGURA }}
+            // nunca mais alto que a tela: o que passar rola dentro do cartão
+            style={{ left: pos.x, top: pos.y, width: LARGURA, maxHeight: `calc(100dvh - ${pos.y + 12}px)` }}
             onPointerEnter={limpar}
             onPointerLeave={fecharDepois}
             role="dialog"

@@ -90,7 +90,7 @@
 
 /* a versão atualizada: o erro material corrigido e os avisos de lei nova */
 .versaoAtual {
-  margin: 1rem 0 0; padding: 1rem 1.2rem; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--radius);
+  margin: 2rem 0 0; padding: 1rem 1.2rem; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--radius);
   background: var(--surface); display: grid; gap: 0.7rem; font-size: 0.93rem;
 }
 .versaoAtual h2 { margin: 0; font-size: 1.15rem; }

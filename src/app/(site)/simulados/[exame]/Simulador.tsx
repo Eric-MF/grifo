@@ -343,7 +343,7 @@ export function Simulador({ original, atualizado, mudancas }: { original: ExameS
                 {[
                   mudancas.nomes && "as pessoas ganham nomes novos (da mitologia), para quem já conhece o caso",
                   mudancas.correcoes > 0 && `${mudancas.correcoes === 1 ? "um erro material da prova corrigido" : `${mudancas.correcoes} erros materiais da prova corrigidos`} (explicado na correção)`,
-                  mudancas.avisos.length > 0 && `aviso de lei nova em: ${mudancas.avisos.join(", ")}`,
+                  mudancas.avisos.length > 0 && `aviso de lei nova em: ${mudancas.avisos.join(", ")} (mostrado na correção, depois da entrega)`,
                 ]
                   .filter(Boolean)
                   .join("; ")
@@ -472,17 +472,6 @@ export function Simulador({ original, atualizado, mudancas }: { original: ExameS
           <h2>{atual.titulo === "Peça" ? "Peça Prático-Profissional" : atual.titulo}</h2>
           {/* com a prévia desligada, as citações são só texto: nem link nem pop-up */}
           <EnunciadoMemo text={atual.enunciado} className={styles.enunciadoTexto} data={exame.aplicacao} citacoes={previa} />
-          {/* na versão atualizada, os avisos de lei nova desta parte, depois do enunciado */}
-          {(exame.notas ?? [])
-            .filter((n) => n.alvo === atual.aba)
-            .map((n, i) => (
-              <aside key={i} className={styles.notaLei}>
-                <b>
-                  Atualização{n.item ? ` (item ${n.item})` : ""} — {n.lei}
-                </b>
-                <RichText text={n.texto} data={exame.aplicacao} citacoes={previa} />
-              </aside>
-            ))}
         </section>
         <section className={styles.folha}>
           <FolhaMemo

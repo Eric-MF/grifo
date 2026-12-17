@@ -24,12 +24,18 @@ import { janelaAtual } from "./calendario";
 import { avaliarItens } from "./regras";
 import { liberadaEm } from "./toques";
 import { jogoPorSlug, type JogoInfo } from "./registry";
-import type { Estatisticas, GameInstance, GameModule, GameOptions, Hud, ItemJogo, PoderMelhoravel, PoderProprioHud, TrilhaMelhoria } from "./types";
+import type { Estatisticas, GameInstance, GameModule, GameOptions, Hud, ItemJogo, PoderMelhoravel, PoderProprioHud, RespostaPoder, TrilhaMelhoria } from "./types";
+import { ataqueDe, type Ataque } from "./flap-suitcase/ataques";
+import { normalizarChave } from "./multi/chave";
+import { ContadorOnline, ContagemOnline, DobraPoderesOnline, EscolhaAtaque, FeedOnline, PainelEspectador, PalpitesOnline, ResultadoOnline, SalaOnline } from "./multi/Online";
+import type { Transporte } from "./multi/rede";
+import { bonusDeMoedas, oponentesVivos } from "./multi/sala";
+import { CONTAGEM_MS, useSala } from "./multi/useSala";
 import styles from "./games.module.css";
 import { abreviarMoedas, abreviarNumero, formatarMoedas, formatarXp, numeroContador, textoContador } from "./contadores";
 import quizCss from "@/quiz/quiz.module.css";
 
-type Fase = "carregando" | "menu" | "pronto" | "jogando" | "pausado" | "pergunta" | "fim" | "recorde";
+type Fase = "carregando" | "menu" | "pronto" | "jogando" | "pausado" | "pergunta" | "fim" | "recorde" | "espectador";
 
 // o que cada botão do alto do menu faz, no estado em que fica depois do toque (o toque mostra o texto por alguns segundos)
 const TEXTO_SOM = (ligado: boolean) =>
@@ -61,6 +67,8 @@ const bloquearEspaco = (e: KeyboardEvent<HTMLElement>) => {
   if (e.code === "Space" && e.target instanceof HTMLButtonElement) e.preventDefault();
 };
 const soltar = (e: { currentTarget: HTMLButtonElement }) => e.currentTarget.blur();
+/** A semente de uma pergunta nova (fora do componente: só é chamada nos toques, nunca ao desenhar). */
+const novaSemente = () => Math.random();
 
 /** Item ainda não liberado: não mostra nome, descrição nem visual, só o requisito. */
 function ItemBloqueado({ item, progresso, onComprar, prazo }: { item: ItemJogo; progresso: Progresso; onComprar: () => void; prazo?: string }) {
@@ -162,11 +170,21 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
     titulo: string;
     subtitulo: string;
     poder?: { icone: string; descricao: string; duracao: number };
-    resolve: (ok: boolean) => void;
+    resolve: (r: boolean | RespostaPoder) => void;
+    /** o poder da pergunta (no jogo online, o que tem ataque pede o alvo depois do acerto) */
+    poderId?: string;
+    poderNome?: string;
+    soAtaque?: boolean;
+    /** treino na sala do jogo online, enquanto a partida não começa: uma pergunta atrás da outra, fora do voo */
+    treino?: boolean;
     seed: number;
     /** no modo automático, o tipo e o nível desta pergunta */
     auto?: QuestaoAutomatica;
   } | null>(null);
+  const quizRef = useRef(quiz);
+  useLayoutEffect(() => {
+    quizRef.current = quiz;
+  }, [quiz]);
   // o modo automático das perguntas: o mesmo do treino, com o estado guardado à parte para o jogo
   const chaveAuto = `grifo:jogo:${slug}:automatico`;
   const [auto, setAuto] = useState<EstadoAutomatico | null>(null);
@@ -206,6 +224,48 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
   const chaveRecorde = `grifo:jogo:${slug}:recorde`;
   const [dadosRecorde, setDadosRecorde] = useState<Record<string, DadoRecorde>>({});
   const dadosRecordeRef = useRef<Record<string, DadoRecorde>>({});
+
+  // ---------------- jogo online ----------------
+  // em desenvolvimento, ?rede=local liga as abas do mesmo navegador (sem internet), para testar
+  const [transporte] = useState<Transporte>(() =>
+    process.env.NODE_ENV !== "production" && typeof window !== "undefined" && new URLSearchParams(location.search).get("rede") === "local" ? "local" : "p2p",
+  );
+  const sala = useSala(transporte);
+  const salaApi = useRef(sala);
+  useLayoutEffect(() => {
+    salaApi.current = sala;
+  });
+  const [online, setOnline] = useState(false);
+  const [chaveConvite, setChaveConvite] = useState<string | undefined>();
+  // a partida online em curso (o mapa, a dificuldade e a semente da pista); null fora dela
+  const [partida, setPartida] = useState<{ estilo: string; nivel: 1 | 2 | 3; semente: number; rodada: number } | null>(null);
+  const partidaRef = useRef(partida);
+  useLayoutEffect(() => {
+    partidaRef.current = partida;
+  }, [partida]);
+  const [contagem, setContagem] = useState<number | null>(null);
+  const [verFantasmas, setVerFantasmas] = useState(true);
+  const verFantasmasRef = useRef(true);
+  const [seguindo, setSeguindo] = useState<string | null>(null);
+  const seguindoRef = useRef<string | null>(null);
+  const [escolha, setEscolha] = useState<{ poderNome: string; soAtaque: boolean; ataque: Ataque; resolve: (r: boolean | RespostaPoder) => void } | null>(null);
+  const [resultadoOnline, setResultadoOnline] = useState<{ rodada: number; lugar: number; moedas: number; bonus: number } | null>(null);
+  // as moedas da partida online (o bônus da colocação sai delas) e por que ela acabou para mim
+  const moedasPartida = useRef(0);
+  const encerrando = useRef<"fim" | "eliminado" | null>(null);
+  // o convite (?sala=K7P-3QX) abre a sala com a chave preenchida
+  useEffect(() => {
+    const chaveUrl = normalizarChave(new URLSearchParams(location.search).get("sala") ?? "");
+    if (!chaveUrl) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- lê o endereço após montar (site estático)
+    setChaveConvite(chaveUrl);
+    setOnline(true);
+    setVerFantasmas(lerJSON<boolean>("grifo:jogo:fantasmas", true));
+  }, []);
+  useEffect(() => {
+    verFantasmasRef.current = verFantasmas;
+    jogo.current?.multi?.mostrarFantasmas(verFantasmas);
+  }, [verFantasmas]);
 
   // Preferências e recordes
   useEffect(() => {
@@ -349,8 +409,8 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
     const inst = mod.criar(
       canvasRef.current,
       {
-        perguntar: ({ tipo, poderNome, poderIcone, poderDescricao, poderDuracao, carrega }) =>
-          new Promise<boolean>((resolve) => {
+        perguntar: ({ tipo, poderId, poderNome, poderIcone, poderDescricao, poderDuracao, carrega, soAtaque }) =>
+          new Promise<boolean | RespostaPoder>((resolve) => {
             // no automático, a pergunta é a da vez no modo (o tipo e o nível que o jogador alcançou)
             const a = (opcoesRef.current.automatico ?? true) && autoRef.current ? proximaDoAutomatico(autoRef.current) : undefined;
             setQuiz({
@@ -362,13 +422,18 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
                   ? { icone: poderIcone, descricao: poderDescricao, duracao: poderDuracao ?? 0 }
                   : undefined,
               resolve,
+              poderId,
+              poderNome,
+              soAtaque,
               seed: Math.random(),
             });
           }),
+        multi: (est) => salaApi.current.enviarPos(est),
         // o motor manda o HUD a cada 0,1 s: só re-renderiza quando algo do HUD mudou
         hud: (h) => setHud((anterior) => (hudIgual(anterior, h) ? anterior : h)),
         alvoMoedas: () => moedaRef.current?.getBoundingClientRect() ?? null,
-        recorde: () => recordesRef.current[opcoesRef.current.nivel] ?? 0,
+        // a partida online não conta para o recorde do jogo sozinho: sem a linha nem o aviso de recorde
+        recorde: () => (partidaRef.current ? Infinity : (recordesRef.current[opcoesRef.current.nivel] ?? 0)),
         fimDeJogo: (est) => {
           const o = opcoesRef.current;
           const ganho = est.progresso ?? { xp: 0, moedas: 0 };
@@ -376,6 +441,19 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
           const novoProgresso: Progresso = { ...p0, xp: p0.xp + ganho.xp, moedas: p0.moedas + ganho.moedas };
           progressoRef.current = novoProgresso;
           setProgresso(novoProgresso);
+          // jogo online: a experiência e as moedas ficam; o recorde e a tela de fim são do jogo sozinho. Eliminado, a
+          // pessoa avisa a sala e passa a assistir
+          if (partidaRef.current) {
+            moedasPartida.current = ganho.moedas;
+            salvar(o, recordesRef.current, novoProgresso);
+            window.dispatchEvent(new Event(EVENTO_CONQUISTAS));
+            const motivo = encerrando.current;
+            encerrando.current = null;
+            if (motivo === "fim") return;
+            if (motivo !== "eliminado") salaApi.current.avisarMorte();
+            window.setTimeout(() => jogo.current?.multi?.espectar(seguindoRef.current), 1200);
+            return;
+          }
           const anterior = recordesRef.current[o.nivel] ?? 0;
           const novo = { ...recordesRef.current, [o.nivel]: Math.max(anterior, est.pontos) };
           recordesRef.current = novo;
@@ -429,8 +507,166 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
   }, [mod, slug, salvar, info.id, chaveRecorde]);
 
   useEffect(() => {
-    jogo.current?.configurar(opcoes);
+    // na partida online, o mapa e a dificuldade são os da sala (mudar o som não pode trocar o mapa)
+    const p = partidaRef.current;
+    jogo.current?.configurar(p ? { ...opcoes, estilo: p.estilo, nivel: p.nivel } : opcoes);
   }, [opcoes]);
+
+  // só em ?debug=1 (desenvolvimento): a sala fica em window.__sala, para os testes automáticos
+  const debugSala = !!opcoes.debug;
+  useEffect(() => {
+    if (debugSala) (window as unknown as { __sala: unknown }).__sala = sala;
+  });
+
+  // o que a sala pede ao jogo
+  const ligarSala = sala.ligar;
+  useEffect(() => {
+    ligarSala({
+      aoAtaque: (a) => jogo.current?.multi?.ataque(a) ?? 0,
+      aoPenhora: (n) => jogo.current?.ganharMoedas?.(n),
+      aoFantasmas: (f) => jogo.current?.multi?.fantasmas(f),
+      aoComecar: (s) => {
+        if (!s.mapa || s.semente === undefined || !jogo.current) return;
+        const p = { estilo: s.mapa, nivel: s.nivel, semente: s.semente, rodada: s.rodada };
+        partidaRef.current = p;
+        setPartida(p);
+        setFim(null);
+        setQuiz(null);
+        setEscolha(null);
+        setResultadoOnline(null);
+        setSeguindo(null);
+        // o treino da sala fecha com a partida (e sai do histórico)
+        if ((history.state as { grifoTreino?: boolean } | null)?.grifoTreino) history.back();
+        seguindoRef.current = null;
+        moedasPartida.current = 0;
+        encerrando.current = null;
+        jogo.current.configurar({ ...opcoesRef.current, estilo: s.mapa, nivel: s.nivel, multi: { semente: s.semente, soAtaque: !!s.soAtaque } });
+        jogo.current.multi?.mostrarFantasmas(verFantasmasRef.current);
+        jogo.current.iniciar();
+        setContagem(Date.now());
+        window.setTimeout(() => jogo.current?.multi?.largar(), CONTAGEM_MS);
+        window.setTimeout(() => setContagem(null), CONTAGEM_MS + 900);
+        canvasRef.current?.focus();
+      },
+      aoEliminado: () => {
+        encerrando.current = "eliminado";
+        setQuiz(null);
+        setEscolha(null);
+        jogo.current?.multi?.encerrar();
+      },
+      aoResultado: (s) => {
+        const p = partidaRef.current;
+        if (!p || p.rodada !== s.rodada) return;
+        // quem ainda voava venceu (ou o time dele): a partida acaba para ele também
+        encerrando.current = "fim";
+        setQuiz(null);
+        setEscolha(null);
+        jogo.current?.multi?.encerrar();
+        encerrando.current = null;
+        const lugar = s.colocacoes?.[salaApi.current.eu] ?? 0;
+        const bonus = bonusDeMoedas(moedasPartida.current, lugar);
+        if (bonus > 0) {
+          const novo: Progresso = { ...progressoRef.current, moedas: progressoRef.current.moedas + bonus };
+          progressoRef.current = novo;
+          setProgresso(novo);
+          salvar(opcoesRef.current, recordesRef.current, novo);
+        }
+        setResultadoOnline({ rodada: s.rodada, lugar, moedas: moedasPartida.current, bonus });
+      },
+    });
+  });
+
+  /**
+   * O treino na sala entra no histórico do navegador: o "voltar" do celular (ou do navegador) fecha o treino e volta à
+   * sala, em vez de sair da página do jogo. O ×, o "Voltar à sala" e o Esc fazem o mesmo.
+   */
+  const abrirTreino = () => {
+    if (!(history.state as { grifoTreino?: boolean } | null)?.grifoTreino) history.pushState({ grifoTreino: true }, "");
+    treinarNaSala();
+  };
+  /** Fecha o treino: volta o passo que ele pôs no histórico (o popstate fecha), ou fecha direto. */
+  const fecharTreino = () => {
+    if ((history.state as { grifoTreino?: boolean } | null)?.grifoTreino) history.back();
+    else setQuiz((q) => (q?.treino ? null : q));
+  };
+  useEffect(() => {
+    const voltou = () => {
+      if (!(history.state as { grifoTreino?: boolean } | null)?.grifoTreino) setQuiz((q) => (q?.treino ? null : q));
+    };
+    const esc = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape" || !quizRef.current?.treino) return;
+      if ((history.state as { grifoTreino?: boolean } | null)?.grifoTreino) history.back();
+      else setQuiz((q) => (q?.treino ? null : q));
+    };
+    window.addEventListener("popstate", voltou);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("popstate", voltou);
+      window.removeEventListener("keydown", esc);
+    };
+  }, []);
+
+  /** Na sala, enquanto a partida não começa: uma pergunta atrás da outra (a contagem da partida fecha o treino). */
+  const treinarNaSala = () => {
+    const a = (opcoesRef.current.automatico ?? true) && autoRef.current ? proximaDoAutomatico(autoRef.current) : undefined;
+    setQuiz({
+      auto: a,
+      titulo: "Treino enquanto espera",
+      subtitulo: "Na sala do jogo online",
+      resolve: () => treinarNaSala(),
+      seed: novaSemente(),
+      treino: true,
+    });
+  };
+  /** Moedas e XP do vídeo ao lado da pergunta do treino (fora do voo): vão direto ao progresso. */
+  const ganharNoTreino = (g: { moedas: number; xp: number }) => {
+    const novo: Progresso = { ...progressoRef.current, moedas: progressoRef.current.moedas + g.moedas, xp: progressoRef.current.xp + g.xp };
+    progressoRef.current = novo;
+    setProgresso(novo);
+    salvar(opcoesRef.current, recordesRef.current, novo);
+  };
+
+  /** Sai do jogo online: deixa a sala e volta ao menu, com a pista do jogo sozinho. */
+  const sairDoOnline = () => {
+    sala.sair();
+    setOnline(false);
+    partidaRef.current = null;
+    setPartida(null);
+    setContagem(null);
+    setEscolha(null);
+    setResultadoOnline(null);
+    setQuiz(null);
+    jogo.current?.configurar({ ...opcoesRef.current, multi: null });
+    jogo.current?.iniciar();
+    setFase("menu");
+  };
+  const escolhaRef = useRef(escolha);
+  useLayoutEffect(() => {
+    escolhaRef.current = escolha;
+  }, [escolha]);
+  /** Lançar o poder em todos os adversários (true) ou ficar com ele (false). */
+  const escolherAtaque = (atacar: boolean) => {
+    const e = escolhaRef.current;
+    if (!e) return;
+    escolhaRef.current = null;
+    setEscolha(null);
+    if (atacar) salaApi.current.atacar(e.ataque.efeito, e.ataque.nome);
+    e.resolve(atacar ? { acertou: true, atacou: true } : { acertou: true });
+    canvasRef.current?.focus();
+  };
+  // a sala voltou à votação (nova partida) ou ao início: a partida acabou de vez
+  const faseSala = sala.sala?.fase;
+  useEffect(() => {
+    if (!partida || (faseSala !== "lobby" && faseSala !== "votacao")) return;
+    partidaRef.current = null;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a sala mudou (mensagem da rede)
+    setPartida(null);
+    setResultadoOnline(null);
+    jogo.current?.configurar({ ...opcoesRef.current, multi: null });
+    jogo.current?.iniciar();
+    setFase("menu");
+  }, [faseSala, partida]);
+
 
   // as melhorias compradas valem já na próxima partida
   useEffect(() => {
@@ -551,6 +787,10 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
     );
   const icones = mod?.iconesHud?.(opcoes.estilo) ?? null;
   const nivelNome = NOME_NIVEL[opcoes.nivel];
+  // jogo online: os mapas da votação saem dos estilos liberados de quem criou a sala
+  const disponiveisOnline = estilosVisiveis.filter((s) => desbloqueado(s, progresso)).map((s) => s.id);
+  const naPartidaOnline = !!partida && !!sala.sala && sala.sala.fase !== "lobby" && sala.sala.fase !== "votacao";
+  const mostrarSala = online && fase !== "carregando" && !naPartidaOnline;
 
   // partida recorde deste nível (para "Ver recorde") e a tela de fim que se mostra: a última partida, ou o recorde guardado
   const recordeGuardado = dadosRecorde[String(opcoes.nivel)];
@@ -629,19 +869,23 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
       )}
 
       {hud.aviso && fase === "jogando" && (
-        <div className={styles.aviso} role="status">
+        <div
+          className={`${styles.aviso} ${partida ? styles.avisoOnline : ""}`}
+          role="status"
+          style={hud.aviso.cor ? { boxShadow: `inset 0 4px 0 ${hud.aviso.cor}` } : undefined}
+        >
           <strong>{hud.aviso.titulo}</strong>
           <span>{hud.aviso.texto}</span>
         </div>
       )}
 
-      {fase === "pronto" && !quiz && (
+      {fase === "pronto" && !quiz && !partida && (
         <div className={styles.dica} aria-hidden>
           {info.dica ?? (celular ? "Toque para começar" : "Toque, clique ou aperte espaço para começar")}
         </div>
       )}
 
-      {(fase === "menu" || fase === "carregando") && (
+      {(fase === "menu" || fase === "carregando") && !online && (
         <div className={styles.menu}>
           <div className={icones ? `${styles.menuBox} ${styles.menuPixel}` : styles.menuBox} style={icones ? ({ "--moldura": `url(${icones.moldura})` } as CSSProperties) : undefined} >
             {/* o topo: informações (como jogar) à esquerda, o título e, à direita, som, efeitos e poder automático */}
@@ -742,6 +986,9 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
                 <div className={styles.jogarBarra}>
                   <button type="button" className={`btn btn-gold ${styles.jogar}`} onClick={jogar} autoFocus>
                     ▶ Jogar
+                  </button>
+                  <button type="button" className={`btn btn-primary ${styles.jogar} ${styles.jogarOnline}`} onClick={() => setOnline(true)} disabled={!mod}>
+                    Jogar online
                   </button>
                 </div>
                 {mod?.personagens && (
@@ -873,6 +1120,7 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
                     />
                   </fieldset>
                 )}
+                <DobraPoderesOnline titulo="Poderes do jogo online: ataques e poderes só de ataque" />
               </>
             )}
           </div>
@@ -886,9 +1134,15 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
             <button type="button" className="btn btn-gold" onClick={() => jogo.current?.continuar()} autoFocus>
               ▶ Continuar
             </button>
-            <button type="button" className="btn btn-ghost" onClick={() => setFase("menu")}>
-              Menu
-            </button>
+            {partida ? (
+              <button type="button" className="btn btn-ghost" onClick={() => jogo.current?.multi?.encerrar()}>
+                Desistir da partida
+              </button>
+            ) : (
+              <button type="button" className="btn btn-ghost" onClick={() => setFase("menu")}>
+                Menu
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -901,6 +1155,8 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
 
       {quiz && (
         <QuizModal
+          // cada pergunta é uma tela nova (no treino da sala, a próxima entra no mesmo instante em que a anterior sai)
+          key={quiz.seed}
           nivel={quiz.auto?.nivel ?? opcoes.nivel}
           categorias={quiz.auto ? [quiz.auto.categoria] : (opcoes.categorias ?? CATEGORIAS_PADRAO)}
           titulo={quiz.titulo}
@@ -908,9 +1164,21 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
           poder={quiz.poder}
           seed={quiz.seed}
           liberadaEm={liberadaEm}
-          aoGanharMoedas={(g) => jogo.current?.ganharMoedas?.(g.moedas, g.xp)}
+          aoGanharMoedas={(g) => (quiz.treino ? ganharNoTreino(g) : jogo.current?.ganharMoedas?.(g.moedas, g.xp))}
+          rotuloContinuar={quiz.treino ? "Próxima pergunta" : "Continuar"}
+          aoSortear={partida && !quiz.treino ? (p, opcoes) => sala.abrirPergunta(p.id, p.nomes, quiz.titulo, opcoes) : undefined}
+          extra={
+            quiz.treino ? (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={fecharTreino}>
+                Voltar à sala
+              </button>
+            ) : partida ? (
+              <PalpitesOnline palpites={sala.palpites} />
+            ) : undefined
+          }
           onFim={(ok) => {
             const r = quiz.resolve;
+            if (partida) sala.fecharPergunta();
             if (quiz.auto && autoRef.current) {
               const { estado, avanco } = registrarNoAutomatico(autoRef.current, quiz.auto, ok);
               gravarAuto(estado);
@@ -926,10 +1194,95 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
                 );
             }
             setQuiz(null);
+            // jogo online: acertou um poder com ataque, escolhe entre usar em si e mandar a um adversário
+            const ataque = partida && ok && quiz.poderId ? ataqueDe(quiz.poderId) : undefined;
+            const s = sala.sala;
+            if (ataque && s && oponentesVivos(sala.eu, s.times, s.eliminados).length) {
+              setEscolha({ poderNome: quiz.poderNome ?? ataque.nome, soAtaque: !!quiz.soAtaque, ataque, resolve: r });
+              return;
+            }
             r(ok);
             canvasRef.current?.focus();
           }}
         />
+      )}
+
+      {/* o treino da sala: o × fica no canto do palco (fora da pergunta, que rola), sempre à vista */}
+      {quiz?.treino && (
+        <button type="button" className={styles.fecharTreino} onClick={fecharTreino} aria-label="Voltar à sala" title="Voltar à sala (Esc)">
+          <IconeFechar />
+        </button>
+      )}
+
+      {/* ---------------- jogo online ---------------- */}
+      {mostrarSala && !quiz?.treino && (
+        <div className={styles.menu}>
+          <div className={styles.menuBox}>
+            <SalaOnline
+              api={sala}
+              estilos={mod?.estilos ?? []}
+              disponiveis={disponiveisOnline}
+              personagem={opcoes.personagem ?? "maleta"}
+              personagemNome={mod?.personagens?.find((p) => p.id === (opcoes.personagem ?? "maleta"))?.nome ?? "Maleta"}
+              chaveInicial={chaveConvite}
+              link={typeof window !== "undefined" ? `${location.origin}${location.pathname}` : ""}
+              onTreinar={abrirTreino}
+              seletorPersonagem={
+                mod?.personagens && (
+                  <SeletorPersonagens
+                    personagens={ordenarPersonagens(mod.personagens, progresso)}
+                    progresso={progresso}
+                    atual={opcoes.personagem ?? "maleta"}
+                    estilo={opcoes.estilo}
+                    onEscolher={(id) => {
+                      mudar({ personagem: id });
+                      sala.trocarPersonagem(id);
+                    }}
+                  />
+                )
+              }
+              onVoltar={sairDoOnline}
+            />
+          </div>
+        </div>
+      )}
+      {partida && sala.sala && (fase === "jogando" || fase === "pronto" || fase === "pergunta" || fase === "pausado" || fase === "espectador") && (
+        <ContadorOnline
+          sala={sala.sala}
+          eu={sala.eu}
+          ver={verFantasmas}
+          onAlternar={() => {
+            const v = !verFantasmas;
+            setVerFantasmas(v);
+            gravarJSON("grifo:jogo:fantasmas", v);
+          }}
+        />
+      )}
+      {partida && fase !== "espectador" && <FeedOnline feed={sala.feed} />}
+      {partida && contagem !== null && <ContagemOnline inicio={contagem} />}
+      {partida && fase === "espectador" && sala.sala?.fase === "partida" && (
+        <PainelEspectador
+          api={sala}
+          seguindo={seguindo}
+          onSeguir={(id) => {
+            setSeguindo(id);
+            seguindoRef.current = id;
+            jogo.current?.multi?.espectar(id);
+          }}
+        />
+      )}
+      {escolha && sala.sala && (
+        <EscolhaAtaque
+          sala={sala.sala}
+          eu={sala.eu}
+          poderNome={escolha.poderNome}
+          ataque={escolha.ataque}
+          soAtaque={escolha.soAtaque}
+          onEscolher={escolherAtaque}
+        />
+      )}
+      {partida && resultadoOnline && sala.sala?.fase === "resultado" && (
+        <ResultadoOnline api={sala} resultado={resultadoOnline} onNova={() => sala.abrirVotacao(disponiveisOnline)} onSair={sairDoOnline} />
       )}
 
 

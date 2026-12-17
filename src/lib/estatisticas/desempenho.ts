@@ -58,8 +58,8 @@ export interface ResumoTentativa {
   duracaoSeg: number;
   /** a peça por partes da tabela */
   secoes: Partial<Record<SecaoPeca, Fracao>>;
-  /** a peça foi zerada (peça inadequada) */
-  pecaZerada: boolean;
+  /** a peça não é a cabível (na prova, receberia nota zero) */
+  pecaInadequada: boolean;
 }
 
 interface TentativaMinima {
@@ -74,12 +74,10 @@ export function resumirTentativa(t: TentativaMinima): ResumoTentativa {
   const partes = t.resultado.partes;
   const peca = partes.find((p) => p.parte === "peca");
   const secoes: Partial<Record<SecaoPeca, Fracao>> = {};
-  // a peça inadequada zera a nota, mas os itens mostram o que a pessoa acertou: aqui vale a nota que ficou
-  const zerada = !!peca && peca.obtido === 0 && peca.obtidoBruto > 0;
   for (const it of peca?.itens ?? []) {
     const s = secaoDoItem(it.secao, it.descricao);
     const f = (secoes[s] ??= { o: 0, v: 0 });
-    f.o += zerada ? 0 : it.obtido;
+    f.o += it.obtido;
     f.v += it.valor;
   }
   return {
@@ -93,7 +91,7 @@ export function resumirTentativa(t: TentativaMinima): ResumoTentativa {
     questoes: partes.filter((p) => p.parte !== "peca").map((p) => ({ o: p.obtido, v: p.valor })),
     duracaoSeg: t.duracaoSeg,
     secoes,
-    pecaZerada: zerada,
+    pecaInadequada: peca?.aviso?.tipo === "inadequada",
   };
 }
 

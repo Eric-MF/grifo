@@ -40,7 +40,7 @@ export interface ResultadoParte {
   titulo: string;
   valor: number;
   obtido: number;
-  /** Nota antes de eventual zeramento (peça inadequada). */
+  /** A nota da parte, igual a `obtido` (tentativas antigas zeravam a peça inadequada em `obtido`). */
   obtidoBruto: number;
   itens: ResultadoItem[];
   linhasUsadas: number;
@@ -230,11 +230,11 @@ export function corrigirExame(exame: ExameSimulado, resposta: RespostaExame, ctx
     parte.aviso = { tipo: "vazia", mensagem: "A peça ficou em branco." };
   } else {
     const id = identificarPeca(resposta.peca, exame.peca.tipo, exame.peca.aliases, ctx);
+    // a peça inadequada não zera a nota aqui: a nota mostrada é a real, e o aviso diz que na prova ela seria zero
     if (id.status === "inadequada") {
-      parte.obtido = 0;
       parte.aviso = {
         tipo: "inadequada",
-        mensagem: `Identificamos "${id.detectada}", mas a peça cabível é "${exame.peca.nome}". Pelo edital, peça inadequada recebe nota zero. A pontuação que você teria nos itens aparece abaixo, só como referência.`,
+        mensagem: `Identificamos "${id.detectada}", mas a peça cabível é "${exame.peca.nome}". Pelo edital, peça inadequada recebe nota zero: na prova, esta peça ficaria com 0,00.`,
       };
     } else if (id.status === "nao-identificada") {
       parte.aviso = {

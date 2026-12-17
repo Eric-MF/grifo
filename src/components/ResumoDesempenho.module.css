@@ -4,6 +4,7 @@
   position: fixed; z-index: 60; max-width: calc(100vw - 16px); padding: 0.9rem 1rem 0.8rem; border: 1px solid var(--border);
   border-radius: 14px; background: var(--surface); color: var(--text); box-shadow: 0 16px 40px rgb(0 0 0 / 0.22);
   font-size: 0.85rem; line-height: 1.4; animation: surgir 0.14s ease-out;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
 }
 @keyframes surgir { from { opacity: 0; transform: translateY(-4px); } }
 .carregando { margin: 0; color: var(--muted); }
@@ -97,6 +98,15 @@
 .pontos li { display: flex; justify-content: space-between; gap: 0.75rem; padding-top: 0.3rem; border-top: 1px solid var(--border); }
 .pontos span { color: var(--muted); }
 .pontos b { text-align: right; }
+/* o sorteio de um exame, no resumo de Simulados */
+.sortear {
+  display: grid; gap: 0.1rem; width: 100%; padding: 0.55rem 0.75rem; border: 1px dashed var(--border); border-radius: 10px;
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.sortear:hover:not(:disabled) { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 6%, transparent); }
+.sortear:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.sortear small { color: var(--muted); }
+.sortear:disabled { cursor: progress; }
 .acoes { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; margin: 0; font-weight: 700; }
 @media (prefers-reduced-motion: reduce) {
   .cartao { animation: none; }

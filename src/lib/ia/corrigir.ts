@@ -183,7 +183,8 @@ export async function corrigirComIA(
     }
     const vazia = pd.parte === "peca" ? !respostas.peca.trim() : !respostas.questoes[Number(pd.parte.slice(1)) - 1]?.trim();
     let obtido = round2(soma);
-    if (vazia || (pd.parte === "peca" && !r.peca_adequada)) obtido = 0;
+    // a peça inadequada não zera: a nota é a real, e o comentário avisa que na prova seria zero
+    if (vazia) obtido = 0;
     return { parte: pd.parte, obtido, valor: pd.valor };
   });
 
@@ -194,6 +195,6 @@ export async function corrigirComIA(
     itens,
     partes,
     total: round2(partes.reduce((s, p) => s + p.obtido, 0)),
-    comentarioGeral: (r.peca_adequada ? "" : "A IA considerou a peça inadequada (nota zero na peça, conforme o edital). ") + r.comentario_geral,
+    comentarioGeral: (r.peca_adequada ? "" : "A IA considerou a peça inadequada: pelo edital, na prova a peça receberia nota zero. ") + r.comentario_geral,
   };
 }

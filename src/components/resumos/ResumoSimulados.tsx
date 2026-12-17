@@ -1,13 +1,16 @@
 "use client";
 
 // O resumo de "Simulados" no cabeçalho: o simulado em andamento (com o tempo do cronômetro), as últimas correções
-// (cada uma abre a correção), quantos a pessoa fez e o próximo exame ainda não feito.
+// (cada uma abre a correção), quantos a pessoa fez, o próximo exame ainda não feito e o sorteio de um exame (o mesmo da
+// aba de Simulados: entre os não feitos; feitos todos, entre todos).
 import Link from "next/link";
-import { useMemo } from "react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
 import indice from "@/content/generated/exames-index.json";
 import { NOTA_CORTE } from "@/lib/correcao/grader";
 import { melhoresPorExame, resumirTentativa, resumoSimulados } from "@/lib/estatisticas/desempenho";
 import { fmtNota, fmtTempo } from "@/lib/formato";
+import { candidatosAoSorteio, sortearSemRepetir } from "@/lib/sorteio-simulado";
 import { lerRascunho, listarTentativas } from "@/lib/tentativas";
 import type { PropsResumo } from "../LinkComResumo";
 import styles from "../ResumoDesempenho.module.css";
@@ -39,6 +42,16 @@ export default function ResumoSimulados({ onSair, totalSimulados }: PropsResumo)
     .filter((e) => e.corrigivel && !melhores.has(e.id) && !d.rascunhos.some((r) => r.id === e.id))
     .sort((a, b) => (b.aplicacao ?? "").localeCompare(a.aplicacao ?? ""))[0];
   const andamento = d.rascunhos[0];
+  const router = useRouter();
+  const [sorteado, setSorteado] = useState<string | null>(null);
+  const candidatos = candidatosAoSorteio(indice, new Set(melhores.keys()), false);
+  const sortearAgora = () => {
+    const e = sortearSemRepetir(candidatos);
+    if (!e) return;
+    setSorteado(e.id);
+    router.push(`/simulados/${e.id}/`);
+    onSair();
+  };
 
   return (
     <div className={styles.corpo}>
@@ -98,6 +111,17 @@ export default function ResumoSimulados({ onSair, totalSimulados }: PropsResumo)
             </Link>
           </li>
         </ul>
+      )}
+
+      {candidatos.length > 0 && (
+        <button type="button" className={styles.sortear} onClick={sortearAgora} disabled={!!sorteado}>
+          <b>{sorteado ? `Abrindo o ${numeralDe(sorteado)} Exame…` : "🎲 Simulado aleatório"}</b>
+          <small>
+            {candidatos.length === indice.filter((e) => e.corrigivel).length && melhores.size
+              ? `Sorteia um dos ${candidatos.length} exames`
+              : `Sorteia um dos ${candidatos.length} exames que você ainda não fez`}
+          </small>
+        </button>
       )}
 
       <p className={styles.acoes}>

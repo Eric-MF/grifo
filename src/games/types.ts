@@ -31,8 +31,8 @@ export interface Hud {
   poderes: PoderHud[];
   /** poder próprio do personagem escolhido, sempre visível durante a partida */
   poderProprio?: PoderProprioHud;
-  /** aviso passageiro (ex.: penalidade); some quando o jogo deixa de enviá-lo */
-  aviso?: { titulo: string; texto: string };
+  /** aviso passageiro (ex.: penalidade); some quando o jogo deixa de enviá-lo. `cor`: a de quem lançou o ataque */
+  aviso?: { titulo: string; texto: string; cor?: string };
 }
 export interface Estatisticas {
   pontos: number;
@@ -132,8 +132,80 @@ export interface CoresMenu {
   ceu: [string, string];
 }
 
+/** Um jogador da partida online, como o motor o desenha (transparente) e o segue depois de eliminado. */
+export interface Fantasma {
+  id: string;
+  nome: string;
+  personagem: string;
+  cor: string;
+  aliado: boolean;
+  /** o voo dele na última mensagem; daí em diante, a posição é calculada com a mesma física (ver preverVoo) */
+  voo: Voo;
+  vivo: boolean;
+  /** quando a última mensagem chegou (performance.now) */
+  t: number;
+}
+
+/**
+ * O voo de um jogador num instante, em unidades que valem em qualquer tela: a altura e as velocidades na fração da
+ * altura do mundo (0 é o teto, 1 o chão) e o avanço em colunas. Com isto e o tempo, quem recebe calcula onde ele está.
+ */
+export interface Voo {
+  /** progresso na pista (colunas) e colunas por segundo */
+  p: number;
+  vp: number;
+  /** altura, velocidade vertical, gravidade e queda máxima (frações da altura do mundo, por segundo) */
+  y: number;
+  vy: number;
+  g: number;
+  vmax: number;
+  /** o mundo dele está parado: pergunta, pausa ou antes da largada */
+  parado: boolean;
+}
+
+/** O que o motor conta da partida online: o voo, se está vivo e os pontos (para o placar). */
+export interface EstadoMulti {
+  voo: Voo;
+  vivo: boolean;
+  pontos: number;
+}
+
+/** A resposta da pergunta de um poder no jogo online: acertou, e se mandou o poder como ataque (não o usa em si). */
+export interface RespostaPoder {
+  acertou: boolean;
+  atacou?: boolean;
+}
+
+/** Um ataque que chegou: o efeito, o nome do poder, quem o lançou (nome, id) e a cor dele na sala. */
+export interface AtaqueRecebido {
+  efeito: string;
+  nome: string;
+  de: string;
+  deId: string;
+  cor: string;
+}
+
+/** O controle da partida online, que a plataforma usa (ver src/games/multi). */
+export interface ControleMulti {
+  /** os outros jogadores, a cada mensagem que chega */
+  fantasmas(f: Fantasma[]): void;
+  /** mostra (ou esconde) os adversários transparentes */
+  mostrarFantasmas(sim: boolean): void;
+  /** um ataque recebido; devolve as moedas tomadas (Bloqueio de bens), para irem a quem atacou */
+  ataque(a: AtaqueRecebido): number;
+  /** fim da contagem: a partida começa, com a primeira batida de asas */
+  largar(): void;
+  /** depois de eliminado: segue o jogador `id` na pista (null: o primeiro que estiver vivo) */
+  espectar(id: string | null): void;
+  /** a partida acabou com o jogador vivo (venceu): conta como o fim de jogo */
+  encerrar(): void;
+}
+
 export interface GameHostApi {
-  /** Pede uma pergunta ao jogador. Resolve com true se ele acertou. */
+  /**
+   * Pede uma pergunta ao jogador. Resolve com true se ele acertou. No jogo online, o poder com versão ofensiva pode
+   * resolver com `{ acertou, atacou }`: atacou, o poder foi mandado a um oponente e não vale para quem acertou.
+   */
   perguntar(motivo: {
     tipo: "poder" | "reviver";
     poderId?: string;
@@ -142,14 +214,18 @@ export interface GameHostApi {
     poderDescricao?: string;
     poderDuracao?: number;
     carrega?: boolean;
-  }): Promise<boolean>;
+    /** só no jogo online: o poder é só de ataque (os orbes dos poderes que atrapalham os advogados) */
+    soAtaque?: boolean;
+  }): Promise<boolean | RespostaPoder>;
+  /** só no jogo online: o estado do jogador, umas dez vezes por segundo */
+  multi?(s: EstadoMulti): void;
   hud(h: Hud): void;
   /** Retângulo do ícone de moedas do HUD: as moedas sugadas voam até ele (ver flap-suitcase/sucao.ts) */
   alvoMoedas?(): DOMRect | null;
   /** Recorde guardado do nível atual (0 se não há): a linha do recorde marca quando a partida o passa */
   recorde?(): number;
   fimDeJogo(s: Estatisticas): void;
-  estado(e: "menu" | "pronto" | "jogando" | "pausado" | "pergunta" | "fim"): void;
+  estado(e: "menu" | "pronto" | "jogando" | "pausado" | "pergunta" | "fim" | "espectador"): void;
 }
 
 export interface GameOptions {
@@ -168,6 +244,8 @@ export interface GameOptions {
   automatico?: boolean;
   /** níveis das melhorias de poder compradas, por `"<poder>:<trilha>"` (vêm do progresso) */
   melhorias?: Record<string, number>;
+  /** partida online: a semente da pista (a mesma para todos); sem isto, o jogo é o de sempre */
+  multi?: { semente: number; soAtaque?: boolean } | null;
 }
 
 export interface GameInstance {
@@ -177,6 +255,8 @@ export interface GameInstance {
   usarPoderProprio(): void;
   /** moedas e XP ganhos fora do voo (o vídeo da pergunta): entram na partida, não no total */
   ganharMoedas?(moedas: number, xp?: number): void;
+  /** só nos jogos com partida online */
+  multi?: ControleMulti;
   configurar(o: Partial<GameOptions>): void;
   destruir(): void;
 }

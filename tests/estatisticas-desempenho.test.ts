@@ -103,13 +103,16 @@ describe("resumirTentativa", () => {
   it("separa os itens da peça por seção", () => {
     expect(r.secoes.enderecamento).toEqual({ o: 1, v: 1 });
     expect(r.secoes.merito).toEqual({ o: 3, v: 4 });
-    expect(r.pecaZerada).toBe(false);
+    expect(r.pecaInadequada).toBe(false);
   });
 
-  it("peça inadequada zera a nota, mas as seções mostram o que foi acertado", () => {
-    const z = resumirTentativa(tentativa(1000, 2, { obtido: 0, obtidoBruto: 4 }));
-    expect(z.pecaZerada).toBe(true);
-    expect(z.secoes.merito).toEqual({ o: 0, v: 4 });
+  it("peça inadequada: a nota é a real, e o resumo marca a peça", () => {
+    const t = tentativa(1000, 6);
+    const partes: ResultadoExame["partes"] = [{ ...t.resultado.partes[0]!, aviso: { tipo: "inadequada", mensagem: "" } }, ...t.resultado.partes.slice(1)];
+    const z = resumirTentativa({ ...t, resultado: { ...t.resultado, partes } });
+    expect(z.pecaInadequada).toBe(true);
+    expect(z.peca).toEqual({ o: 4, v: 5 });
+    expect(z.secoes.merito).toEqual({ o: 3, v: 4 });
   });
 });
 

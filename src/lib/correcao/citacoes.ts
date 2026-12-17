@@ -129,6 +129,29 @@ function dispositivoAntes(tokens: string[], i: number) {
   return null;
 }
 
+/** O que não deixa um número solto ser lido como artigo: ele já é de outra coisa ("Lei 9099", "Súmula 700", "§ 3"). */
+const ANTES_DE_NUMERO_QUE_NAO_E_ARTIGO = /^(?:arts?|lei|lc|decreto|sumulas?|enunciado|verbete|paragrafos?|incisos?|alineas?|n|numero|e|ou)$/;
+
+/**
+ * O artigo sem a palavra "art.": "403, § 3º, CPP", "107, IV, do CP". O número só vale como artigo se a lei vier logo
+ * depois, com no máximo os parágrafos, incisos e alíneas no meio; assim "4 anos" ou "1ª Vara" não viram artigo.
+ */
+function artigoSemArt(tokens: string[], i: number, lex: Lexico): boolean {
+  if (!/^\d+(-[a-z])?$/.test(tokens[i] ?? "") || Number.parseInt(tokens[i]!, 10) < 1) return false;
+  if (i > 0 && ANTES_DE_NUMERO_QUE_NAO_E_ARTIGO.test(tokens[i - 1]!)) return false;
+  for (let k = i + 1; k < tokens.length && k <= i + 10; k++) {
+    if (matchDiploma(tokens, k, lex)) return true;
+    const w = tokens[k]!;
+    const continua =
+      /^(?:paragrafos?|unico|incisos?|alineas?|caput|do|da|no|na|e|ou)$/.test(w) ||
+      (/^\d+(-[a-z])?$/.test(w) && Number.parseInt(w, 10) <= 90) ||
+      /^(?:[ivx][ivxlc]*|l[ivxlc]+)$/.test(w) ||
+      /^[b-h]$/.test(w);
+    if (!continua) return false;
+  }
+  return false;
+}
+
 export function extrairCitacoes(norm: string, lex: Lexico): Citacao[] {
   const tokens = norm.trim().split(" ");
   const out: Citacao[] = [];
@@ -219,8 +242,9 @@ export function extrairCitacoes(norm: string, lex: Lexico): Citacao[] {
     }
 
     // --- Artigos -----------------------------------------------------------
-    if ((t === "art" || t === "arts") && isNum(tokens[i + 1])) {
-      let j = i + 1;
+    const semArt = t !== "art" && t !== "arts" && artigoSemArt(tokens, i, lex);
+    if (((t === "art" || t === "arts") && isNum(tokens[i + 1])) || semArt) {
+      let j = semArt ? i : i + 1;
       let cur: CitacaoArtigo | null = null;
       let mode: "art" | "par" | "inc" | "al" = "art";
       const startNew = (num: string, pos: number) => {

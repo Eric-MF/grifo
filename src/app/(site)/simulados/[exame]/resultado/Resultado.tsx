@@ -166,7 +166,7 @@ export function Resultado({ original, atualizado, fundoCard }: { original: Exame
             Resultado · {numeralComArabico(exame)} Exame{naAtualizada ? " · versão atualizada" : ""}
           </span>
           <h1 className={styles.nota}>
-            <span className={aprovado ? styles.ok : undefined}>{fmtNota(nota)}</span>
+            <span className={aprovado ? styles.ok : styles.bad}>{fmtNota(nota)}</span>
             <small> / {fmtNota(r.maximo)}</small>
           </h1>
           <p className={`${styles.status} ${aprovado ? styles.ok : styles.bad}`}>
@@ -205,26 +205,6 @@ export function Resultado({ original, atualizado, fundoCard }: { original: Exame
       </div>
 
       {exame.observacoes && <p className={styles.disclaimer}>ℹ️ {exame.observacoes}</p>}
-      {naAtualizada && (exame.atualizado?.notas.length || exame.atualizado?.correcoes.length) ? (
-        <section className={styles.versaoAtual} aria-labelledby="versao-atual">
-          <h2 id="versao-atual">O que muda na versão atualizada</h2>
-          {exame.atualizado.correcoes.map((c, i) => (
-            <div key={`c${i}`}>
-              <b>{rotuloCurto(c.alvo)} · Erro material corrigido</b>
-              <RichText text={c.motivo} data={exame.aplicacao} />
-            </div>
-          ))}
-          {exame.atualizado.notas.map((n, i) => (
-            <div key={`n${i}`}>
-              <b>
-                {rotuloCurto(n.alvo)}
-                {n.item ? `, item ${n.item}` : ""} · {n.lei}
-              </b>
-              <RichText text={n.texto} data={exame.aplicacao} />
-            </div>
-          ))}
-        </section>
-      ) : null}
       <p className={styles.disclaimer}>
         A correção automática aplica a tabela oficial de distribuição de pontos da FGV e procura na sua resposta as teses e
         os dispositivos de cada item. É uma estimativa: o examinador avalia fundamentação e coerência de um jeito que nenhum
@@ -250,6 +230,28 @@ export function Resultado({ original, atualizado, fundoCard }: { original: Exame
           />
         ))}
       </section>
+
+      {/* o que muda na versão atualizada: depois da correção inteira, nunca antes (antecipa parte da resposta) */}
+      {naAtualizada && (exame.atualizado?.notas.length || exame.atualizado?.correcoes.length) ? (
+        <section className={styles.versaoAtual} aria-labelledby="versao-atual">
+          <h2 id="versao-atual">O que muda na versão atualizada</h2>
+          {exame.atualizado.correcoes.map((c, i) => (
+            <div key={`c${i}`}>
+              <b>{rotuloCurto(c.alvo)} · Erro material corrigido</b>
+              <RichText text={c.motivo} data={exame.aplicacao} />
+            </div>
+          ))}
+          {exame.atualizado.notas.map((n, i) => (
+            <div key={`n${i}`}>
+              <b>
+                {rotuloCurto(n.alvo)}
+                {n.item ? `, item ${n.item}` : ""} · {n.lei}
+              </b>
+              <RichText text={n.texto} data={exame.aplicacao} />
+            </div>
+          ))}
+        </section>
+      ) : null}
 
       <section className={styles.bloco} aria-labelledby="ia">
         <h2 id="ia">Segunda opinião por IA</h2>

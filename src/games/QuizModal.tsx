@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { sortearPergunta } from "@/quiz/banco";
 import { PerguntaCorpo } from "@/quiz/PerguntaCorpo";
 import type { Categoria, Nivel, Pergunta } from "@/quiz/types";
@@ -19,10 +19,16 @@ interface Props {
   liberadaEm?: () => number;
   /** moedas e XP ganhos assistindo ao vídeo sorteado ao lado da pergunta */
   aoGanharMoedas?: (ganho: { moedas: number; xp: number }) => void;
+  /** a pergunta sorteada e as alternativas na tela (o jogo online as mostra aos eliminados, que palpitam) */
+  aoSortear?: (p: Pergunta, opcoes: string[] | null) => void;
+  /** algo a mais no cabeçalho (os palpites do jogo online) */
+  extra?: ReactNode;
+  /** o texto do botão depois da resposta (padrão: "Continuar") */
+  rotuloContinuar?: string;
 }
 
 /** Pergunta de 2ª fase; ao lado, às vezes (uma em 10), um vídeo do canal que dá moedas. Serve a qualquer jogo. */
-export function QuizModal({ nivel, categorias, titulo, subtitulo, poder, onFim, seed, liberadaEm, aoGanharMoedas }: Props) {
+export function QuizModal({ nivel, categorias, titulo, subtitulo, poder, onFim, seed, liberadaEm, aoGanharMoedas, aoSortear, extra, rotuloContinuar = "Continuar" }: Props) {
   const pergunta = useMemo<Pergunta>(() => sortearPergunta({ categorias }), [seed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
@@ -31,9 +37,10 @@ export function QuizModal({ nivel, categorias, titulo, subtitulo, poder, onFim, 
         <PerguntaCorpo
           pergunta={pergunta}
           nivel={nivel}
-          rotuloContinuar="Continuar"
+          rotuloContinuar={rotuloContinuar}
           aoContinuar={(r) => onFim(r.acertou)}
           liberadaEm={liberadaEm}
+          aoOpcoes={aoSortear ? (o) => aoSortear(pergunta, o) : undefined}
           cabecalho={
             <>
               <p className={styles.quizEyebrow}>{subtitulo}</p>
@@ -46,6 +53,7 @@ export function QuizModal({ nivel, categorias, titulo, subtitulo, poder, onFim, 
                   {poder.duracao > 0 && ` Dura ${poder.duracao} s.`}
                 </p>
               )}
+              {extra}
             </>
           }
         />

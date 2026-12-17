@@ -13,6 +13,7 @@ import { numeralComArabico } from "@/content/titulo";
 import { NOTA_CORTE } from "@/lib/correcao/grader";
 import { sugerirSimulado } from "@/lib/estatisticas/desempenho";
 import { fmtNota, fmtTempo } from "@/lib/formato";
+import { candidatosAoSorteio, sortearSemRepetir } from "@/lib/sorteio-simulado";
 import { lerRascunho, listarTentativas, type Tentativa, type VersaoSimulado } from "@/lib/tentativas";
 import styles from "./simulados.module.css";
 
@@ -491,6 +492,7 @@ function Painel({
             </Link>
           </div>
         )}
+        <SimuladoAleatorio exames={exames} feitos={feitos} />
       </div>
 
       <div className={styles.mapa}>
@@ -523,5 +525,49 @@ function Painel({
         </span>
       </div>
     </section>
+  );
+}
+
+/** O último exame sorteado nesta aba do navegador, para o próximo sorteio não repetir. */
+
+/**
+ * O simulado aleatório: sorteia um exame, entre os não feitos (ou entre todos), e abre a prova. Quem sorteia não escolhe
+ * pela peça: é o mais perto da prova de verdade, em que não se sabe o que vai cair.
+ */
+function SimuladoAleatorio({ exames, feitos }: { exames: ExameDaLista[]; feitos: Map<string, Feito> }) {
+  const router = useRouter();
+  const [incluirFeitos, setIncluirFeitos] = useState(false);
+  const [sorteado, setSorteado] = useState<ExameDaLista | null>(null);
+  const feitosIds = new Set(feitos.keys());
+  const naoFeitos = exames.filter((e) => e.corrigivel && !feitosIds.has(e.id)).length;
+  // sem nenhum feito, ou com todos feitos, a escolha não muda nada
+  const semEscolha = feitos.size === 0 || naoFeitos === 0;
+  const todos = incluirFeitos || naoFeitos === 0;
+  const candidatos = candidatosAoSorteio(exames, feitosIds, todos);
+  const sortearAgora = () => {
+    const e = sortearSemRepetir(candidatos);
+    if (!e) return;
+    setSorteado(e);
+    router.push(`/simulados/${e.id}/`);
+  };
+  return (
+    <div className={styles.sorteio}>
+      <span className={styles.rotulo}>Simulado aleatório</span>
+      <p className={styles.sugestaoMotivo}>
+        {todos
+          ? `Sorteia um dos ${candidatos.length} exames${naoFeitos === 0 && feitos.size ? ", já que você fez todos" : ""}.`
+          : `Sorteia um dos ${candidatos.length} exames que você ainda não fez.`}{" "}
+        <span>Como na prova: você não escolhe a peça.</span>
+      </p>
+      {!semEscolha && (
+        <label className={styles.incluirFeitos}>
+          <input type="checkbox" checked={incluirFeitos} onChange={(ev) => setIncluirFeitos(ev.target.checked)} />
+          Incluir os que já fiz
+        </label>
+      )}
+      <button type="button" className="btn btn-primary btn-sm" onClick={sortearAgora} disabled={!candidatos.length || !!sorteado}>
+        {sorteado ? `Abrindo o ${sorteado.numero}º Exame…` : "🎲 Sortear um exame"}
+      </button>
+    </div>
   );
 }

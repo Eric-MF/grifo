@@ -78,6 +78,11 @@ interface Props {
   vozRef?: RefObject<TratadorVoz | null>;
   /** o que ler da questão em voz alta (responder falando), quando ela abre */
   aoLerQuestao?: (l: LeituraDaQuestao) => void;
+  /**
+   * As alternativas na tela, na ordem em que aparecem (null: a resposta é digitada). O jogo online as mostra aos
+   * eliminados, que palpitam.
+   */
+  aoOpcoes?: (opcoes: string[] | null) => void;
 }
 
 /** Onde fica o copiar: no canto do caso, no topo da questão (celular) ou como item de menu (modo foco do treino). */
@@ -623,6 +628,7 @@ export function PerguntaCorpo({
   aoDeslizarCaso,
   vozRef,
   aoLerQuestao,
+  aoOpcoes,
 }: Props) {
   const [res, setRes] = useState<Correcao | null>(null);
   // a alternativa marcada (posição na tela), para mostrar de novo as alternativas depois da correção
@@ -757,6 +763,13 @@ export function PerguntaCorpo({
   const alts = useMemo(() => (pergunta.formato === "peca" && nivel === 1 ? alternativas(pergunta) : []), [pergunta, nivel]);
   // a tese no fácil: o artigo da tese dada ou a tese do artigo dado, sorteado uma vez por pergunta
   const facil = useMemo(() => (pergunta.formato === "tese" && nivel === 1 ? opcoesDaTese(pergunta) : null), [pergunta, nivel]);
+  useEffect(() => {
+    if (!aoOpcoes) return;
+    if (pergunta.formato === "objetiva") aoOpcoes(LETRAS.map((l) => `${l}) ${pergunta.alternativas[l]}`));
+    else if (alts.length) aoOpcoes(alts.map((a) => a.nome));
+    else if (facil) aoOpcoes(facil.opcoes.map((o) => o.texto));
+    else aoOpcoes(null);
+  }, [pergunta, alts, facil]); // eslint-disable-line react-hooks/exhaustive-deps
   const comando =
     pergunta.formato === "peca" && nivel === 1
       ? pergunta.comando.replace(/ e o seu fundamento.*\?$/, "?")

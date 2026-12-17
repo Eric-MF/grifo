@@ -100,12 +100,6 @@
 .versaoNota { grid-column: 1 / -1; margin: 0; font-size: 0.88rem; color: var(--muted); }
 
 /* o aviso de lei nova da versão atualizada, depois do enunciado */
-.notaLei {
-  margin-top: 1rem; padding: 0.7rem 0.9rem; border-left: 4px solid var(--accent); border-radius: 0 10px 10px 0;
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface)); font-size: 0.92rem;
-}
-.notaLei b { display: block; margin-bottom: 0.25rem; }
-
 /* ---- Entre a entrega e o resultado ---- */
 .corrigindo { min-height: 60vh; display: grid; place-content: center; justify-items: center; gap: 0.6rem; text-align: center; }
 .corrigindo h1 { font-size: clamp(1.6rem, 4vw, 2.2rem); margin: 0.6rem 0 0; }

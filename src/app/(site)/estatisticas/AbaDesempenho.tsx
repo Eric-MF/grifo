@@ -276,7 +276,7 @@ export function AbaDesempenho({
                         </td>
                         <td className={styles.num2}>
                           {fmtNota(r.peca.o)}
-                          {r.pecaZerada && <span className={styles.aviso} title="Peça inadequada: a nota da peça foi zerada"> ⚠</span>}
+                          {r.pecaInadequada && <span className={styles.aviso} title="Peça inadequada: na prova, a peça receberia nota zero"> ⚠</span>}
                         </td>
                         <td className={styles.num2}>{fmtNota(r.questoes.reduce((s, q) => s + q.o, 0))}</td>
                         <td className={styles.num2}>{r.duracaoSeg ? fmtTempo(r.duracaoSeg) : "—"}</td>

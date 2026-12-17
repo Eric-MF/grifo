@@ -32,6 +32,7 @@ export default function Page() {
           <li>O seu progresso, as suas respostas, marcações e preferências ficam só no seu navegador. Nós não os recebemos.</li>
           <li>Estatísticas de visita (Google) só com a sua permissão, no aviso de cookies.</li>
           <li>O microfone só liga quando você pede, e o reconhecimento da fala é feito pelo seu navegador.</li>
+          <li>No jogo online, o apelido e a partida vão direto aos outros jogadores da sala, e eles veem o seu IP.</li>
         </ul>
       </div>
 
@@ -53,11 +54,13 @@ export default function Page() {
         <li>o progresso nos jogos, no treino e nos simulados, as respostas e as notas;</li>
         <li>as estatísticas e conquistas, as marcações e grifos nas leis e o ponto de leitura;</li>
         <li>as preferências: tema, letra, voz, velocidade, microfone e afins;</li>
+        <li>o apelido que você usa no jogo online;</li>
         <li>a chave de API de inteligência artificial, apenas se você marcar “Lembrar a chave”;</li>
         <li>a sua escolha no aviso de cookies.</li>
       </ul>
       <p>
-        Esses dados não saem do aparelho: nenhum deles é enviado ao {SITE.nome}. Eles ficam até você apagá-los, aqui ou nas
+        Esses dados não saem do aparelho: nenhum deles é enviado ao {SITE.nome} (o apelido só vai aos jogadores da sala em
+        que você entrar, ver <a href="#online">Jogo online</a>). Eles ficam até você apagá-los, aqui ou nas
         configurações do navegador (“Limpar dados do site”). Em computador compartilhado, quem usar o mesmo navegador verá o
         seu progresso.
       </p>
@@ -130,6 +133,32 @@ export default function Page() {
         a política dele e o contrato da sua conta.
       </p>
 
+      <h2 id="online">Jogo online</h2>
+      <p>
+        Nos jogos, você pode criar uma sala ou entrar com a chave de alguém para jogar com outras pessoas. A conexão é feita
+        entre os navegadores (WebRTC), sem servidor do {SITE.nome}, e só quando você cria ou entra numa sala.
+      </p>
+      <ul>
+        <li>
+          <strong>O que os outros jogadores da sala recebem</strong>: o apelido que você escolher, o personagem, a posição e a
+          pontuação na partida, os ataques, as perguntas que você está respondendo e os palpites que mandar. Para a conexão
+          direta, cada navegador da sala também recebe o endereço IP dos outros.
+        </li>
+        <li>
+          <strong>O encontro</strong>: para os navegadores se acharem, a sala passa por relays públicos da rede Nostr, mantidos
+          por terceiros independentes, e por servidores STUN do Google e da Cloudflare. A chave da sala cifra essa troca:
+          os relays veem o seu IP e mensagens cifradas, não o conteúdo. Esse uso segue a política de cada operador.
+        </li>
+        <li>
+          <strong>O que fica guardado</strong>: nada sai do seu navegador depois da partida. O apelido fica no seu navegador, para
+          a próxima vez, e as moedas ganhas entram no seu progresso, como no jogo sozinho.
+        </li>
+      </ul>
+      <p>
+        A base legal é a execução do que você pediu ao entrar na sala (art. 7º, V). Use um apelido, não o seu nome completo, e
+        só passe a chave a quem você quer na sala.
+      </p>
+
       <h2 id="contato">Quando você nos escreve</h2>
       <p>
         Se você mandar uma sugestão, um erro ({CONTATO.sugestao}, {CONTATO.erro}) ou um pedido de privacidade por e-mail,
@@ -161,7 +190,8 @@ export default function Page() {
 
       <h2 id="internacional">Transferência internacional</h2>
       <p>
-        Google, GitHub e os provedores de IA guardam dados fora do Brasil, principalmente nos Estados Unidos. Essa transferência
+        Google, GitHub, Cloudflare, os provedores de IA e parte dos relays do jogo online guardam ou tratam dados fora do Brasil,
+        principalmente nos Estados Unidos. Essa transferência
         se apoia no art. 33 da LGPD e nas garantias contratuais que essas empresas oferecem.
       </p>
 

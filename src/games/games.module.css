@@ -120,6 +120,10 @@
   background: linear-gradient(to bottom, var(--bg) 0, var(--bg) var(--menu-pad-y), transparent 100%);
 }
 .jogar:disabled { opacity: 0.5; cursor: not-allowed; }
+/* o Jogar e o Jogar online lado a lado, numa linha só, também no celular */
+.jogarBarra { gap: 0.5rem; }
+.jogar { white-space: nowrap; }
+.jogarOnline { padding-inline: 1.1rem; }
 /* botão com o estilo da HUD: pílula escura e translúcida, como os poderes e os botões do jogo */
 /* resumo do menu: recorde, XP e moedas (com os mesmos ícones da HUD) e o último jogo, numa linha só */
 .barraStats { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.5rem 1.1rem; }
@@ -176,6 +180,15 @@
   padding: 0.6rem 0.9rem; border-radius: 12px; background: rgb(3 17 44 / 0.82); color: #fff; font-size: 0.9rem; text-align: center;
   pointer-events: none;
 }
+/* o × do treino da sala: no canto do palco, por cima da pergunta (que rola por baixo) */
+.fecharTreino {
+  position: absolute; top: 0.6rem; right: 0.6rem; z-index: 7; width: 44px; height: 44px; display: grid; place-items: center; padding: 0;
+  border-radius: 50%; border: 1px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer; box-shadow: 0 6px 18px rgb(0 0 0 / 0.3);
+}
+.fecharTreino svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.fecharTreino:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* no jogo online, abaixo do contador de adversários */
+.avisoOnline { top: 7rem; }
 .estiloDesc { font-size: 0.82rem; color: var(--muted); margin: 0.4rem 0 0; }
 .grupoEstilos { margin-top: 0.6rem; }
 .grupoEstilos > summary { cursor: pointer; font-size: 0.88rem; font-weight: 700; padding: 0.25rem 0; }

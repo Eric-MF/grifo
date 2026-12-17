@@ -243,11 +243,17 @@ function DetalheDoDia({
             </span>
           )}
           {tipos.length > 0 && <small>{tipos.map((t) => `${t.nome} (${t.n})`).join(" · ")}</small>}
-          {sims.map((t) => (
+          {/* num dia de muitos simulados, só os três primeiros: o resto está em Estatísticas */}
+          {sims.slice(0, 3).map((t) => (
             <Link key={t.id} href={hrefDaCorrecao(t)} onClick={onSair}>
               Simulado do {numeralDe(t.exameId)} Exame: <b data-estado={t.aprovado ? "ok" : "bad"}>{fmtNota(t.total)}</b> →
             </Link>
           ))}
+          {sims.length > 3 && (
+            <Link href="/estatisticas/#desempenho" onClick={onSair}>
+              e mais {sims.length - 3} {sims.length - 3 === 1 ? "simulado" : "simulados"} neste dia →
+            </Link>
+          )}
         </>
       )}
     </div>
