@@ -54,7 +54,7 @@ export default function Page() {
         <li>o progresso nos jogos, no treino e nos simulados, as respostas e as notas;</li>
         <li>as estatísticas e conquistas, as marcações e grifos nas leis e o ponto de leitura;</li>
         <li>as preferências: tema, letra, voz, velocidade, microfone e afins;</li>
-        <li>o apelido que você usa no jogo online;</li>
+        <li>o apelido que você usa no jogo online e as chaves das 3 últimas salas em que esteve, para entrar de novo com um toque;</li>
         <li>a chave de API de inteligência artificial, apenas se você marcar “Lembrar a chave”;</li>
         <li>a sua escolha no aviso de cookies.</li>
       </ul>
@@ -150,8 +150,9 @@ export default function Page() {
           os relays veem o seu IP e mensagens cifradas, não o conteúdo. Esse uso segue a política de cada operador.
         </li>
         <li>
-          <strong>O que fica guardado</strong>: nada sai do seu navegador depois da partida. O apelido fica no seu navegador, para
-          a próxima vez, e as moedas ganhas entram no seu progresso, como no jogo sozinho.
+          <strong>O que fica guardado</strong>: nada sai do seu navegador depois da partida. O apelido e as chaves das 3 últimas salas
+          (com o apelido de quem criou cada uma) ficam no seu navegador, para a próxima vez, e as moedas ganhas entram no seu
+          progresso, como no jogo sozinho. Cada sala recente tem um × para esquecê-la.
         </li>
       </ul>
       <p>

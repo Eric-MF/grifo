@@ -16,19 +16,28 @@
 .campo input[aria-invalid="true"] { border-color: var(--bad); }
 .acoes { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; align-items: center; }
 .ou { text-align: center; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.recentes { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.recentes li { display: flex; align-items: stretch; gap: 0.35rem; }
+.recente {
+  flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap;
+  padding: 0.55rem 0.75rem; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.recente:hover:not(:disabled) { border-color: var(--primary); }
+.recente:disabled { opacity: 0.55; cursor: not-allowed; }
+.recente small { font-size: 0.78rem; color: var(--muted); }
+.chaveRecente { font-family: var(--font-mono, monospace); font-size: 1.05rem; font-weight: 800; letter-spacing: 0.06em; }
+.esquecer {
+  flex: none; width: 2.6rem; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--muted);
+  font-size: 1.2rem; line-height: 1; cursor: pointer;
+}
+.esquecer:hover { color: var(--bad); border-color: var(--bad); }
 .rotulo { margin: 0; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 
-.topo { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
 .chave { margin: 0; font-family: var(--font-mono, monospace); font-size: clamp(1.6rem, 7vw, 2.2rem); font-weight: 800; letter-spacing: 0.08em; }
 
 .bloco { display: grid; gap: 0.45rem; border: 0; margin: 0; padding: 0; min-width: 0; }
-.bloco h3, .bloco legend { margin: 0 0 0.2rem; padding: 0; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-.jogadores { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
-.jogadores li { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.4rem 0.6rem; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
-.jogadores li[data-eu] { border-color: var(--primary); }
-.lugarSala { font-weight: 900; min-width: 1.8rem; flex: none; }
-.pontosSala { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.jogadores li .nome { flex: 1; }
+.bloco h3, .bloco legend { margin: 0 0 0.2rem; padding: 0; font-family: var(--font-body); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .dobra { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 0.1rem 0.7rem; }
 .dobra > summary { cursor: pointer; padding: 0.55rem 0; font-weight: 700; font-size: 0.9rem; }
 .dobra[open] > summary { border-bottom: 1px solid var(--border); margin-bottom: 0.5rem; }
@@ -45,13 +54,6 @@
 .unico { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.8rem; flex: none; }
 .unico input { width: 18px; height: 18px; }
 
-.modos { display: grid; gap: 0.35rem; }
-.modo { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.55rem; align-items: start; padding: 0.5rem 0.65rem; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; }
-.modo[data-marcado] { border-color: var(--primary); box-shadow: inset 0 0 0 1.5px var(--primary); }
-.modo input { width: 18px; height: 18px; margin-top: 2px; }
-.modo strong { display: block; font-size: 0.92rem; }
-.modo small { display: block; font-size: 0.78rem; color: var(--muted); line-height: 1.35; }
-
 .opcaoSala { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.55rem; align-items: start; padding: 0.5rem 0.65rem; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; }
 .opcaoSala:has(input:checked) { border-color: var(--primary); box-shadow: inset 0 0 0 1.5px var(--primary); }
 .opcaoSala input { width: 18px; height: 18px; margin-top: 2px; }
@@ -59,14 +61,132 @@
 .opcaoSala small { display: block; font-size: 0.78rem; color: var(--muted); line-height: 1.35; }
 .mapas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem; }
 .mapa {
-  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "cor nome" "votos votos"; gap: 0.35rem 0.5rem; align-items: center;
-  padding: 0.6rem 0.7rem; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; min-height: 64px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "amostra amostra" "nome votos"; gap: 0.4rem 0.5rem; align-items: center;
+  padding: 0.45rem; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer;
 }
+/* a amostra do estilo, grande: dá para reconhecer o mapa sem ler o nome */
+.mapaAmostra { grid-area: amostra; width: 100%; height: 46px; border-radius: 8px; }
 .mapa[aria-pressed="true"] { border-color: var(--primary); box-shadow: inset 0 0 0 2px var(--primary); }
 .mapa:disabled { cursor: default; opacity: 0.7; }
 .mapa:focus-visible, .alvo:focus-visible, .seguir button:focus-visible, .opcoesPalpite button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.mapaNome { grid-area: nome; font-weight: 700; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; }
-.votos { grid-area: votos; display: flex; gap: 0.25rem; min-height: 12px; }
+.mapaNome { grid-area: nome; font-weight: 700; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 0.15rem; }
+.votos { grid-area: votos; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.2rem; min-height: 12px; }
+
+/* ---------- a sala por dentro: ocupa o palco; o alto (chave, moedas, Sair) e as ações ficam sempre à vista, e só o
+   meio rola, se precisar. Largo: jogadores à esquerda, a partida à direita; estreito (celular), uma coluna ---------- */
+.salaAmpla {
+  width: min(100%, 1120px); height: 100%; max-height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden;
+  background: var(--bg); color: var(--text); border-radius: 22px; box-shadow: 0 24px 60px rgb(0 0 0 / 0.35); text-align: left;
+  container-type: inline-size;
+}
+.cabecalho {
+  display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "chave convite carteira sair"; align-items: center;
+  gap: 0.5rem 0.9rem; padding: 0.8rem 1.1rem; border-bottom: 1px solid var(--border);
+}
+.chaveBloco { grid-area: chave; min-width: 0; }
+.cabecalho .chave { font-size: clamp(1.35rem, 4vw, 1.9rem); line-height: 1.05; }
+.convite { grid-area: convite; justify-self: start; white-space: nowrap; }
+.sair { grid-area: sair; justify-self: end; white-space: nowrap; }
+.carteira { grid-area: carteira; justify-self: end; display: grid; justify-items: end; gap: 0.1rem; line-height: 1.1; min-width: 0; }
+.carteiraTotal { display: inline-flex; align-items: center; gap: 0.25em; font-weight: 900; font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.carteira small { font-size: 0.75rem; font-weight: 600; color: var(--muted); text-align: right; }
+.carteira .ganhou { color: var(--ok); }
+.corpo {
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-areas: "jogadores partida" "extra partida";
+  grid-template-rows: auto 1fr; align-content: start; align-items: start; gap: 1rem 1.5rem; padding: 0.9rem 1.1rem; overflow: auto; overscroll-behavior: contain;
+}
+.colJogadores, .colPartida, .colExtra { display: grid; gap: 0.6rem; align-content: start; min-width: 0; }
+.colJogadores { grid-area: jogadores; }
+.colPartida { grid-area: partida; }
+.colExtra { grid-area: extra; }
+.colJogadores > h3 { margin: 0; font-family: var(--font-body); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.rodape {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.5rem 0.7rem; padding: 0.7rem 1.1rem;
+  border-top: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 50%, var(--bg));
+}
+.rodape .dica { text-align: center; }
+
+/* cada jogador: o retrato do personagem (no fundo, a cor dele), o nome, o personagem e as etiquetas */
+.jogadores { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 0.45rem; }
+.jogadores li {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.35rem 0.5rem; min-width: 0;
+  padding: 0.4rem 0.5rem 0.4rem 0.4rem; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--cor);
+}
+.jogadores li[data-eu] { border-color: var(--primary); border-left-color: var(--cor); box-shadow: inset 0 0 0 1px var(--primary); }
+.retratoSala { position: relative; display: grid; place-items: center; width: 50px; height: 46px; border-radius: 10px; background: color-mix(in srgb, var(--cor) 18%, transparent); }
+.retratoCanvas { width: 50px; height: 44px; }
+.lugarSala {
+  position: absolute; left: -7px; top: -7px; min-width: 1.5rem; padding: 0.05rem 0.3rem; border-radius: 999px; text-align: center;
+  background: var(--text); color: var(--bg); font-size: 0.7rem; font-weight: 900;
+}
+.jogadorInfo { display: grid; gap: 0.08rem; min-width: 0; }
+.personagemNome { font-size: 0.76rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.trocar {
+  display: inline-flex; align-items: center; gap: 0.25rem; min-width: 0; max-width: 100%; padding: 0.1rem 0; border: 0; background: none;
+  color: var(--primary); font: inherit; font-size: 0.76rem; font-weight: 700; text-align: left; cursor: pointer;
+}
+.trocar .personagemNome { color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; }
+.trocar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+/* as etiquetas (anfitrião, você, sozinho, pontos) ocupam a largura do cartão, embaixo */
+.etiquetas { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; min-width: 0; }
+.etiquetas .selo { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.etiquetas:empty { display: none; }
+.pontosSala { margin-left: auto; font-size: 0.78rem; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* os ajustes do anfitrião: botões de escolha (modo, pista), as vidas extras e o só ataque */
+.ajustes { display: grid; gap: 0.75rem; }
+.ajuste { display: grid; gap: 0.35rem; border: 0; margin: 0; padding: 0; min-width: 0; }
+.ajuste legend, .ajusteNome { padding: 0; margin-bottom: 0.1rem; font-size: 0.86rem; font-weight: 700; text-transform: none; letter-spacing: 0; color: var(--text); }
+.segmentos { display: grid; grid-template-columns: repeat(var(--colunas, 2), minmax(0, 1fr)); gap: 0.3rem; }
+.segmentos label {
+  position: relative; display: grid; place-items: center; min-height: 40px; padding: 0.4rem 0.5rem; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--surface); font-size: 0.86rem; font-weight: 700; line-height: 1.2; text-align: center; cursor: pointer;
+}
+.segmentos input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.segmentos label:hover { border-color: var(--primary); }
+.segmentos label:has(input:checked) { border-color: var(--primary); color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, var(--surface)); box-shadow: inset 0 0 0 1.5px var(--primary); }
+.segmentos label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.segmentosModo { --colunas: 4; }
+/* o modo que pede mais jogadores do que a sala tem */
+.segmentos label[data-falta]:not(:has(input:checked)) { color: var(--muted); border-style: dashed; }
+.ajusteLinha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 0.8rem; }
+.ajusteNome { display: grid; gap: 0.1rem; }
+.ajusteNome small { font-size: 0.78rem; font-weight: 500; color: var(--muted); }
+.vidas { display: inline-flex; align-items: center; gap: 0.3rem; }
+.vidas button {
+  width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  font: inherit; font-size: 1.3rem; font-weight: 800; line-height: 1; cursor: pointer;
+}
+.vidas button:hover:not(:disabled) { border-color: var(--primary); }
+.vidas button:disabled { opacity: 0.4; cursor: default; }
+.vidas button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.vidasValor { min-width: 3.4rem; text-align: center; font-weight: 900; font-size: 1.1rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* o resumo da partida (quem não ajusta, e o anfitrião na votação) */
+.resumo { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; }
+.resumo > div { min-width: 0; padding: 0.45rem 0.65rem; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
+.resumo dt { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.resumo dd { margin: 0.1rem 0 0; font-size: 0.95rem; font-weight: 800; }
+.resumo dd small { display: block; font-size: 0.78rem; font-weight: 500; line-height: 1.35; color: var(--muted); }
+.resumoModo { grid-column: 1 / -1; }
+
+/* trocar o personagem: o seletor do jogo ocupa o meio da sala, com o Pronto em cima */
+.trocarPersonagem { grid-area: auto; grid-column: 1 / -1; display: grid; gap: 0.5rem; min-width: 0; }
+.trocarTopo { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.2rem 0; background: var(--bg); }
+
+@container (max-width: 760px) {
+  .corpo { grid-template-columns: minmax(0, 1fr); grid-template-areas: "jogadores" "partida" "extra"; grid-template-rows: auto; gap: 0.9rem; padding: 0.7rem 0.8rem; }
+}
+@container (max-width: 600px) {
+  .cabecalho { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "chave sair" "convite carteira"; padding: 0.65rem 0.8rem; gap: 0.45rem 0.6rem; }
+  .carteiraTotal { font-size: 1.2rem; }
+  .rodape { padding: 0.6rem 0.7rem; }
+  .rodape .btn { flex: 1 1 auto; }
+  .jogadores { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem; }
+  .segmentosModo { --colunas: 2; }
+  .retratoSala { width: 42px; height: 40px; }
+  .retratoCanvas { width: 42px; height: 38px; }
+}
 
 /* ---------- na partida ---------- */
 .contagem {
@@ -82,6 +202,8 @@
   width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgb(255 255 255 / 0.35); background: transparent; cursor: pointer; font-size: 1rem; line-height: 1; padding: 0;
 }
 .contador button[aria-pressed="false"] { opacity: 0.5; text-decoration: line-through; }
+.contador .sairPartida { display: grid; place-items: center; color: #fff; }
+.sairPartida svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .feed {
   position: absolute; left: 0.9rem; bottom: 0.9rem; z-index: 3; list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; pointer-events: none;
   max-width: min(70%, 22rem);
@@ -107,6 +229,8 @@
 .palpites li small { color: var(--bad); font-weight: 700; }
 .palpites li[data-aliado] small { color: var(--ok); }
 
+.espectadorTopo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 0.6rem; }
+.sairPequeno { font-size: 0.8rem; padding: 0.3rem 0.75rem; }
 .espectador {
   position: absolute; left: 0.6rem; right: 0.6rem; bottom: 0.6rem; z-index: 3; max-height: 48%; overflow: auto; display: grid; gap: 0.5rem;
   padding: 0.7rem 0.8rem; border-radius: 14px; background: color-mix(in srgb, var(--bg) 92%, transparent); color: var(--text); box-shadow: 0 10px 30px rgb(0 0 0 / 0.3);
@@ -131,7 +255,14 @@
 .palpiteLivre input { flex: 1; min-width: 0; font: inherit; font-size: 0.95rem; padding: 0.45rem 0.65rem; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
 
 .resultado { text-align: center; }
-.bonus { margin: 0; font-weight: 700; color: var(--ok); }
+.resultadoTopo { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+/* as moedas: as desta partida (o voo e o bônus) e o total */
+.ganhos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.ganho { display: grid; justify-items: center; gap: 0.1rem; padding: 0.6rem 0.5rem; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); min-width: 0; }
+.ganhoRotulo { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.ganhoValor { display: inline-flex; align-items: center; gap: 0.25em; font-size: 1.6rem; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ganho:first-child .ganhoValor { color: var(--ok); }
+.ganho small { font-size: 0.76rem; color: var(--muted); line-height: 1.3; }
 .placar { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; text-align: left; }
 .placar li { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr) auto auto; gap: 0.5rem; align-items: center; padding: 0.45rem 0.6rem; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
 .placar li[data-eu] { border-color: var(--primary); box-shadow: inset 0 0 0 1.5px var(--primary); }

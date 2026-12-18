@@ -38,6 +38,10 @@ export function comNomes<T extends Pergunta>(p: T, aleatorio: () => number = Mat
   return aplicarNomes(p, escolhidos);
 }
 
+const TODOS_OS_NOMES = new Set([...nomes.masculinos, ...nomes.femininos, "Fulano", "Fulana"]);
+/** É um dos nomes que as questões usam? (os nomes de uma questão que chega de outro jogador são conferidos) */
+export const nomeDeQuestao = (nome: string) => TODOS_OS_NOMES.has(nome);
+
 /**
  * A questão com estes nomes no lugar das marcas ({p1} é o primeiro), e com eles guardados em `nomes`: assim a mesma
  * questão, com os mesmos nomes, pode ser refeita depois (o resultado guardado de um recorde do treino).

@@ -27,7 +27,7 @@ import { jogoPorSlug, type JogoInfo } from "./registry";
 import type { Estatisticas, GameInstance, GameModule, GameOptions, Hud, ItemJogo, PoderMelhoravel, PoderProprioHud, RespostaPoder, TrilhaMelhoria } from "./types";
 import { ataqueDe, type Ataque } from "./flap-suitcase/ataques";
 import { normalizarChave } from "./multi/chave";
-import { ContadorOnline, ContagemOnline, DobraPoderesOnline, EscolhaAtaque, FeedOnline, PainelEspectador, PalpitesOnline, ResultadoOnline, SalaOnline } from "./multi/Online";
+import { ContadorOnline, ContagemOnline, DobraPoderesOnline, EscolhaAtaque, FeedOnline, PainelEspectador, PalpitesOnline, ResultadoOnline, SalaOnline, type GanhoOnline } from "./multi/Online";
 import type { Transporte } from "./multi/rede";
 import { bonusDeMoedas, oponentesVivos } from "./multi/sala";
 import { CONTAGEM_MS, useSala } from "./multi/useSala";
@@ -43,7 +43,7 @@ const TEXTO_SOM = (ligado: boolean) =>
 const TEXTO_EFEITOS = (completos: boolean) =>
   completos
     ? "Efeitos completos: partículas, rastros, chuva e neve, a tela tremendo nas batidas, as surpresas dos estilos e os momentos dos poderes."
-    : "Menos efeitos: a tela não treme e saem a chuva, a neve, os rastros, as surpresas dos estilos e os momentos dos poderes; as partículas diminuem. Bom para quem se incomoda com movimento.";
+    : "Menos efeitos: a tela não treme e saem a chuva, a neve, os rastros, as surpresas dos estilos e os momentos dos poderes; os poderes aparecem parados, sem girar nem piscar, e as partículas diminuem. Bom para quem se incomoda com movimento.";
 const TEXTO_AUTO = (automatico: boolean) =>
   automatico
     ? "Poder automático: o poder do seu personagem é usado sozinho assim que a barra enche."
@@ -230,7 +230,9 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
   const [transporte] = useState<Transporte>(() =>
     process.env.NODE_ENV !== "production" && typeof window !== "undefined" && new URLSearchParams(location.search).get("rede") === "local" ? "local" : "p2p",
   );
-  const sala = useSala(transporte);
+  // os personagens e mapas do jogo: o que vem de outro jogador fora destas listas não vale
+  const catalogoSala = useMemo(() => ({ personagens: mod?.personagens?.map((p) => p.id) ?? [], estilos: mod?.estilos.map((e) => e.id) ?? [] }), [mod]);
+  const sala = useSala(transporte, catalogoSala);
   const salaApi = useRef(sala);
   useLayoutEffect(() => {
     salaApi.current = sala;
@@ -248,8 +250,14 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
   const verFantasmasRef = useRef(true);
   const [seguindo, setSeguindo] = useState<string | null>(null);
   const seguindoRef = useRef<string | null>(null);
-  const [escolha, setEscolha] = useState<{ poderNome: string; soAtaque: boolean; ataque: Ataque; resolve: (r: boolean | RespostaPoder) => void } | null>(null);
+  const [escolha, setEscolha] = useState<{ poderId: string; poderNome: string; soAtaque: boolean; ataque: Ataque; resolve: (r: boolean | RespostaPoder) => void } | null>(null);
   const [resultadoOnline, setResultadoOnline] = useState<{ rodada: number; lugar: number; moedas: number; bonus: number } | null>(null);
+  // as moedas da minha partida online (já guardadas, para o painel de quem foi eliminado) e o que a última rendeu (na sala)
+  const [ganhoPartida, setGanhoPartida] = useState<number | null>(null);
+  const [ultimaOnline, setUltimaOnline] = useState<GanhoOnline | null>(null);
+  // sair da sala no meio da partida pede confirmação (e pausa o voo enquanto isso)
+  const [confirmarSaida, setConfirmarSaida] = useState(false);
+  const pausouParaSair = useRef(false);
   // as moedas da partida online (o bônus da colocação sai delas) e por que ela acabou para mim
   const moedasPartida = useRef(0);
   const encerrando = useRef<"fim" | "eliminado" | null>(null);
@@ -445,6 +453,7 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
           // pessoa avisa a sala e passa a assistir
           if (partidaRef.current) {
             moedasPartida.current = ganho.moedas;
+            setGanhoPartida(ganho.moedas);
             salvar(o, recordesRef.current, novoProgresso);
             window.dispatchEvent(new Event(EVENTO_CONQUISTAS));
             const motivo = encerrando.current;
@@ -539,8 +548,10 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
         if ((history.state as { grifoTreino?: boolean } | null)?.grifoTreino) history.back();
         seguindoRef.current = null;
         moedasPartida.current = 0;
+        setGanhoPartida(null);
+        setConfirmarSaida(false);
         encerrando.current = null;
-        jogo.current.configurar({ ...opcoesRef.current, estilo: s.mapa, nivel: s.nivel, multi: { semente: s.semente, soAtaque: !!s.soAtaque } });
+        jogo.current.configurar({ ...opcoesRef.current, estilo: s.mapa, nivel: s.nivel, multi: { semente: s.semente, soAtaque: !!s.soAtaque, vidas: s.vidas ?? 0 } });
         jogo.current.multi?.mostrarFantasmas(verFantasmasRef.current);
         jogo.current.iniciar();
         setContagem(Date.now());
@@ -572,6 +583,8 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
           salvar(opcoesRef.current, recordesRef.current, novo);
         }
         setResultadoOnline({ rodada: s.rodada, lugar, moedas: moedasPartida.current, bonus });
+        setUltimaOnline({ moedas: moedasPartida.current, bonus });
+        setConfirmarSaida(false);
       },
     });
   });
@@ -626,10 +639,12 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
     salvar(opcoesRef.current, recordesRef.current, novo);
   };
 
-  /** Sai do jogo online: deixa a sala e volta ao menu, com a pista do jogo sozinho. */
-  const sairDoOnline = () => {
+  /** Sai da sala: volta à entrada do jogo online (com as salas recentes), e o jogo à pista do jogo sozinho. */
+  const sairDaSala = () => {
     sala.sair();
-    setOnline(false);
+    setUltimaOnline(null);
+    setGanhoPartida(null);
+    setConfirmarSaida(false);
     partidaRef.current = null;
     setPartida(null);
     setContagem(null);
@@ -639,6 +654,36 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
     jogo.current?.configurar({ ...opcoesRef.current, multi: null });
     jogo.current?.iniciar();
     setFase("menu");
+  };
+  /** Sai do jogo online: deixa a sala e volta ao menu do jogo. */
+  const sairDoOnline = () => {
+    sairDaSala();
+    setOnline(false);
+  };
+  /** O Sair da partida (sempre à vista no alto): pausa o voo e pergunta. */
+  const pedirSaida = () => {
+    pausouParaSair.current = fase === "jogando" || fase === "pronto";
+    if (pausouParaSair.current) jogo.current?.pausar();
+    setConfirmarSaida(true);
+  };
+  /** Desistiu de sair: o voo volta (parado, esperando o toque) se foi o Sair que pausou. */
+  const ficarNaSala = () => {
+    setConfirmarSaida(false);
+    if (pausouParaSair.current) jogo.current?.continuar();
+    pausouParaSair.current = false;
+  };
+  /**
+   * Sai no meio da partida: as moedas e a experiência que já pegou ficam (a partida acaba antes, sem avisar a morte nem
+   * passar a assistir; quem sai da sala já é eliminado pelos outros).
+   */
+  const sairNoMeio = () => {
+    if (partidaRef.current) {
+      encerrando.current = "fim";
+      jogo.current?.multi?.encerrar();
+      encerrando.current = null;
+    }
+    pausouParaSair.current = false;
+    sairDaSala();
   };
   const escolhaRef = useRef(escolha);
   useLayoutEffect(() => {
@@ -650,8 +695,9 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
     if (!e) return;
     escolhaRef.current = null;
     setEscolha(null);
-    if (atacar) salaApi.current.atacar(e.ataque.efeito, e.ataque.nome);
-    e.resolve(atacar ? { acertou: true, atacou: true } : { acertou: true });
+    if (atacar) salaApi.current.atacar(e.poderId);
+    const { sala: s, eu } = salaApi.current;
+    e.resolve(atacar ? { acertou: true, atacou: true, cor: s?.jogadores.find((j) => j.id === eu)?.cor } : { acertou: true });
     canvasRef.current?.focus();
   };
   // a sala voltou à votação (nova partida) ou ao início: a partida acabou de vez
@@ -1127,7 +1173,7 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
         </div>
       )}
 
-      {fase === "pausado" && (
+      {fase === "pausado" && !confirmarSaida && (
         <div className={styles.menu}>
           <div className={icones ? `${styles.menuBox} ${styles.menuPixel}` : styles.menuBox} style={icones ? ({ "--moldura": `url(${icones.moldura})` } as CSSProperties) : undefined}>
             <h2 className={styles.menuTitulo}>Pausado</h2>
@@ -1135,9 +1181,14 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
               ▶ Continuar
             </button>
             {partida ? (
-              <button type="button" className="btn btn-ghost" onClick={() => jogo.current?.multi?.encerrar()}>
-                Desistir da partida
-              </button>
+              <>
+                <button type="button" className="btn btn-ghost" onClick={() => jogo.current?.multi?.encerrar()}>
+                  Desistir da partida
+                </button>
+                <button type="button" className="btn btn-ghost" onClick={() => setConfirmarSaida(true)}>
+                  Sair da sala
+                </button>
+              </>
             ) : (
               <button type="button" className="btn btn-ghost" onClick={() => setFase("menu")}>
                 Menu
@@ -1198,7 +1249,7 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
             const ataque = partida && ok && quiz.poderId ? ataqueDe(quiz.poderId) : undefined;
             const s = sala.sala;
             if (ataque && s && oponentesVivos(sala.eu, s.times, s.eliminados).length) {
-              setEscolha({ poderNome: quiz.poderNome ?? ataque.nome, soAtaque: !!quiz.soAtaque, ataque, resolve: r });
+              setEscolha({ poderId: quiz.poderId!, poderNome: quiz.poderNome ?? ataque.nome, soAtaque: !!quiz.soAtaque, ataque, resolve: r });
               return;
             }
             r(ok);
@@ -1216,34 +1267,36 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
 
       {/* ---------------- jogo online ---------------- */}
       {mostrarSala && !quiz?.treino && (
-        <div className={styles.menu}>
-          <div className={styles.menuBox}>
-            <SalaOnline
-              api={sala}
-              estilos={mod?.estilos ?? []}
-              disponiveis={disponiveisOnline}
-              personagem={opcoes.personagem ?? "maleta"}
-              personagemNome={mod?.personagens?.find((p) => p.id === (opcoes.personagem ?? "maleta"))?.nome ?? "Maleta"}
-              chaveInicial={chaveConvite}
-              link={typeof window !== "undefined" ? `${location.origin}${location.pathname}` : ""}
-              onTreinar={abrirTreino}
-              seletorPersonagem={
-                mod?.personagens && (
-                  <SeletorPersonagens
-                    personagens={ordenarPersonagens(mod.personagens, progresso)}
-                    progresso={progresso}
-                    atual={opcoes.personagem ?? "maleta"}
-                    estilo={opcoes.estilo}
-                    onEscolher={(id) => {
-                      mudar({ personagem: id });
-                      sala.trocarPersonagem(id);
-                    }}
-                  />
-                )
-              }
-              onVoltar={sairDoOnline}
-            />
-          </div>
+        <div className={`${styles.menu} ${sala.sala ? styles.menuSala : ""}`}>
+          <SalaOnline
+            api={sala}
+            estilos={mod?.estilos ?? []}
+            disponiveis={disponiveisOnline}
+            personagem={opcoes.personagem ?? "maleta"}
+            personagemNome={mod?.personagens?.find((p) => p.id === (opcoes.personagem ?? "maleta"))?.nome ?? "Maleta"}
+            personagens={mod?.personagens ?? []}
+            estiloRetrato={opcoes.estilo}
+            moedas={progresso.moedas}
+            ultima={ultimaOnline}
+            chaveInicial={chaveConvite}
+            link={typeof window !== "undefined" ? `${location.origin}${location.pathname}` : ""}
+            onTreinar={abrirTreino}
+            seletorPersonagem={
+              mod?.personagens && (
+                <SeletorPersonagens
+                  personagens={ordenarPersonagens(mod.personagens, progresso)}
+                  progresso={progresso}
+                  atual={opcoes.personagem ?? "maleta"}
+                  estilo={opcoes.estilo}
+                  onEscolher={(id) => {
+                    mudar({ personagem: id });
+                    sala.trocarPersonagem(id);
+                  }}
+                />
+              )
+            }
+            onVoltar={sairDoOnline}
+          />
         </div>
       )}
       {partida && sala.sala && (fase === "jogando" || fase === "pronto" || fase === "pergunta" || fase === "pausado" || fase === "espectador") && (
@@ -1256,6 +1309,7 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
             setVerFantasmas(v);
             gravarJSON("grifo:jogo:fantasmas", v);
           }}
+          onSair={pedirSaida}
         />
       )}
       {partida && fase !== "espectador" && <FeedOnline feed={sala.feed} />}
@@ -1264,6 +1318,8 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
         <PainelEspectador
           api={sala}
           seguindo={seguindo}
+          moedas={ganhoPartida}
+          onSair={() => setConfirmarSaida(true)}
           onSeguir={(id) => {
             setSeguindo(id);
             seguindoRef.current = id;
@@ -1282,7 +1338,21 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
         />
       )}
       {partida && resultadoOnline && sala.sala?.fase === "resultado" && (
-        <ResultadoOnline api={sala} resultado={resultadoOnline} onNova={() => sala.abrirVotacao(disponiveisOnline)} onSair={sairDoOnline} />
+        <ResultadoOnline api={sala} resultado={resultadoOnline} total={progresso.moedas} onNova={() => sala.abrirVotacao(disponiveisOnline)} onSair={sairDaSala} />
+      )}
+      {confirmarSaida && partida && (
+        <Aviso
+          titulo="Sair da sala?"
+          texto={
+            fase === "espectador"
+              ? "Você deixa a sala e para de assistir a esta partida."
+              : "Você sai desta partida e da sala. As moedas e a experiência que já pegou ficam com você."
+          }
+          rotuloOk="Sair da sala"
+          rotuloCancelar={fase === "espectador" ? "Ficar" : "Continuar"}
+          onOk={sairNoMeio}
+          onCancelar={ficarNaSala}
+        />
       )}
 
 

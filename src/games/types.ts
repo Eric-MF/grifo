@@ -174,6 +174,8 @@ export interface EstadoMulti {
 export interface RespostaPoder {
   acertou: boolean;
   atacou?: boolean;
+  /** a cor de quem atacou na sala (o ataque sai de você nela) */
+  cor?: string;
 }
 
 /** Um ataque que chegou: o efeito, o nome do poder, quem o lançou (nome, id) e a cor dele na sala. */
@@ -245,7 +247,7 @@ export interface GameOptions {
   /** níveis das melhorias de poder compradas, por `"<poder>:<trilha>"` (vêm do progresso) */
   melhorias?: Record<string, number>;
   /** partida online: a semente da pista (a mesma para todos); sem isto, o jogo é o de sempre */
-  multi?: { semente: number; soAtaque?: boolean } | null;
+  multi?: { semente: number; soAtaque?: boolean; vidas?: number } | null;
 }
 
 export interface GameInstance {

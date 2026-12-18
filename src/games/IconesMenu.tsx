@@ -67,6 +67,20 @@ export const IconeCadeado = () => (
     <path d="M8 11V7a4 4 0 0 1 8 0v4" />
   </Svg>
 );
+/** Sair (da sala): a porta e a seta para fora. */
+export const IconeSair = () => (
+  <Svg>
+    <path d="M14 4H6v16h8" />
+    <path d="M11 12h9M17 8.5l3.5 3.5-3.5 3.5" />
+  </Svg>
+);
+/** Copiar (o convite): duas folhas. */
+export const IconeCopiar = () => (
+  <Svg>
+    <rect x="8" y="8" width="12" height="12" rx="2" />
+    <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" />
+  </Svg>
+);
 export const IconeSeta = () => (
   <Svg>
     <path d="M12 5v14M6 13l6 6 6-6" />

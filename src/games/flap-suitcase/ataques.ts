@@ -84,7 +84,8 @@ export function poderesDoOrbe(o: { personagem: string; revisao: boolean; online:
 
 /** O ataque de um poder (geral ou só de ataque), ou undefined se ele não tem versão ofensiva. */
 export function ataqueDe(id: string): Ataque | undefined {
-  return poderOfensivoPorId(id) ?? ATAQUE_DO_PODER[id as IdPoder];
+  // Object.hasOwn: um id vindo da rede como "constructor" não acha nada herdado do objeto
+  return poderOfensivoPorId(id) ?? (Object.hasOwn(ATAQUE_DO_PODER, id) ? ATAQUE_DO_PODER[id as IdPoder] : undefined);
 }
 
 /** Quanto dura cada efeito (segundos; 0 = instantâneo): o alvo usa isto, venha o ataque de que poder vier. */
@@ -110,7 +111,7 @@ export const DURACAO_EFEITO: Record<EfeitoAtaque, number> = {
 export const MOEDAS_CUSTAS = 10;
 export const COLUNAS_EMENDA = 3;
 
-export const ehEfeitoAtaque = (x: string): x is EfeitoAtaque => x in DURACAO_EFEITO;
+export const ehEfeitoAtaque = (x: string): x is EfeitoAtaque => Object.hasOwn(DURACAO_EFEITO, x);
 
 /** Quantas moedas o Bloqueio de bens toma, no máximo. */
 export const MOEDAS_PENHORA = 8;

@@ -4,22 +4,32 @@
 // contador de adversários, a escolha do alvo do ataque, o painel de quem foi eliminado (assistir e palpitar) e o
 // resultado com o bônus de moedas.
 
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { perguntaPorId } from "@/quiz/banco";
 import { lerJSON, gravarJSON } from "@/lib/storage";
 import { NOME_NIVEL } from "@/quiz/pontuacao";
 import { ATAQUE_DO_PODER, PODERES_OFENSIVOS, type Ataque } from "../flap-suitcase/ataques";
 import { PODERES } from "../flap-suitcase/powers";
+import { abreviarMoedas, formatarMoedas } from "../contadores";
+import { IconeCopiar, IconeSair } from "../IconesMenu";
+import { Retrato } from "../Retrato";
 import type { ItemJogo } from "../types";
 import gameCss from "../games.module.css";
 import { normalizarChave } from "./chave";
-import type { EstadoSala, JogadorSala } from "./protocolo";
+import { VIDAS_SALA_MAX, type EstadoSala, type JogadorSala } from "./protocolo";
+import { esquecerSala, haQuanto, lerRecentes, type SalaRecente } from "./recentes";
 import { BONUS_COLOCACAO, MODOS, aliadosVivos, oponentesVivos, type Modo } from "./sala";
 import type { ApiSala } from "./useSala";
 import { CONTAGEM_MS } from "./useSala";
 import styles from "./online.module.css";
 
 const CHAVE_NOME = "grifo:jogo:nome-online";
+
+/** O que uma partida online rendeu: as moedas do voo e o bônus da colocação. */
+export interface GanhoOnline {
+  moedas: number;
+  bonus: number;
+}
 
 /** Um jogador na lista: a cor dele, o nome, e se é o hospedeiro ou você. */
 function Nome({ j, eu, host }: { j: JogadorSala; eu: string; host: string }) {
@@ -101,13 +111,53 @@ export function DobraPoderesOnline({ titulo = "Poderes do jogo online" }: { titu
   );
 }
 
-/** A sala do jogo online: entrar e, dentro, o modo, os jogadores (no ranking da sala) e a votação do mapa. */
+/** As moedas no alto da sala: quantas você tem e quanto a última partida rendeu (o voo e o bônus da colocação). */
+function Carteira({ total, ultima }: { total: number; ultima?: GanhoOnline | null }) {
+  const ganho = ultima ? ultima.moedas + ultima.bonus : 0;
+  return (
+    <div className={styles.carteira}>
+      <span className={styles.carteiraTotal} title="Suas moedas" aria-label={`Você tem ${formatarMoedas(total)}`}>
+        <span className={gameCss.moedaIcone} aria-hidden /> {abreviarMoedas(total)}
+      </span>
+      {ultima ? (
+        <small className={ganho > 0 ? styles.ganhou : undefined}>{ganho > 0 ? `+${formatarMoedas(ganho)} na última partida` : "nenhuma moeda na última partida"}</small>
+      ) : (
+        <small>suas moedas</small>
+      )}
+    </div>
+  );
+}
+
+/** As vidas extras com que todos começam: menos, o número, mais (de 0 a 10). */
+function SeletorVidas({ valor, onMudar }: { valor: number; onMudar: (v: number) => void }) {
+  return (
+    <div className={styles.vidas} role="group" aria-labelledby="vidas-sala">
+      <button type="button" onClick={() => onMudar(valor - 1)} disabled={valor <= 0} aria-label="Uma vida extra a menos">
+        −
+      </button>
+      <output className={styles.vidasValor} aria-live="polite">
+        <span aria-hidden>❤️</span> {valor}
+      </output>
+      <button type="button" onClick={() => onMudar(valor + 1)} disabled={valor >= VIDAS_SALA_MAX} aria-label="Uma vida extra a mais">
+        +
+      </button>
+    </div>
+  );
+}
+
+const textoVidas = (n: number) => (n ? `${n} ${n === 1 ? "vida extra" : "vidas extras"}` : "nenhuma vida extra");
+
+/** A sala do jogo online: entrar e, dentro, a sala inteira à vista (jogadores, ajustes da partida, mapas e ações). */
 export function SalaOnline({
   api,
   estilos,
   disponiveis,
   personagem,
   personagemNome,
+  personagens,
+  estiloRetrato,
+  moedas,
+  ultima,
   chaveInicial,
   link,
   seletorPersonagem,
@@ -120,6 +170,14 @@ export function SalaOnline({
   disponiveis: string[];
   personagem: string;
   personagemNome: string;
+  /** os personagens do jogo (o retrato e o nome de cada jogador na sala) */
+  personagens: ItemJogo[];
+  /** o estilo em que os retratos são desenhados (o seu) */
+  estiloRetrato: string;
+  /** as moedas que você tem */
+  moedas: number;
+  /** o que a última partida desta sala rendeu (as moedas do voo e o bônus) */
+  ultima?: GanhoOnline | null;
   chaveInicial?: string;
   /** o endereço da página, para o convite com a chave */
   link: string;
@@ -132,10 +190,29 @@ export function SalaOnline({
   const [nome, setNome] = useState("");
   const [chave, setChave] = useState(chaveInicial ?? "");
   const [copiado, setCopiado] = useState(false);
+  const [trocando, setTrocando] = useState(false);
+  // as últimas salas (lidas de novo sempre que se volta à entrada, depois de estar numa sala)
+  const [recentes, setRecentes] = useState<SalaRecente[]>([]);
+  const [agora, setAgora] = useState(0);
+  const foraDaSala = !api.sala;
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- lê o nome guardado após montar (site estático)
     setNome(lerJSON<string>(CHAVE_NOME, ""));
   }, []);
+  // o aviso (ninguém respondeu, sala cheia…) aparece embaixo: no celular, a caixa rola até ele
+  const avisoRef = useRef<HTMLDivElement>(null);
+  const erro = api.erro;
+  useEffect(() => {
+    if (!erro) return;
+    const reduzido = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    avisoRef.current?.scrollIntoView({ block: "nearest", behavior: reduzido ? "auto" : "smooth" });
+  }, [erro]);
+  useEffect(() => {
+    if (!foraDaSala) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- lê o navegador após montar (site estático)
+    setRecentes(lerRecentes());
+    setAgora(Date.now());
+  }, [foraDaSala]);
   const guardarNome = () => gravarJSON(CHAVE_NOME, nome.trim().slice(0, 16));
   const chaveValida = normalizarChave(chave);
   const { sala, eu, souHost } = api;
@@ -145,74 +222,127 @@ export function SalaOnline({
   if (!sala) {
     const procurando = api.status === "conectando";
     return (
-      <div className={styles.caixa}>
-        <h2 className={gameCss.menuTitulo}>Jogar online</h2>
-        <p className={styles.explica}>
-          Um jogador cria a sala e passa a chave; os outros entram com ela. Todos voam na mesma pista, se veem
-          transparentes e podem atacar com os poderes. Até 8 pessoas.
-        </p>
-        <label className={styles.campo}>
-          <span>Seu nome no jogo</span>
-          <input value={nome} maxLength={16} onChange={(e) => setNome(e.target.value)} onBlur={guardarNome} placeholder="Como os outros vão ver você" autoComplete="nickname" />
-        </label>
-        <p className={styles.dica}>Personagem: {personagemNome} (dá para trocar dentro da sala).</p>
-        <div className={styles.acoes}>
-          <button
-            type="button"
-            className="btn btn-gold"
-            disabled={!nome.trim() || procurando}
-            onClick={() => {
-              guardarNome();
-              void api.criar(nome, personagem);
-            }}
-          >
-            Criar sala
-          </button>
-        </div>
-        <div className={styles.ou}>ou</div>
-        <label className={styles.campo}>
-          <span>Chave da sala</span>
-          <input
-            value={chave}
-            onChange={(e) => setChave(e.target.value)}
-            placeholder="Ex.: K7P-3QX"
-            autoCapitalize="characters"
-            spellCheck={false}
-            aria-invalid={!!chave && !chaveValida}
-          />
-        </label>
-        <div className={styles.acoes}>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={!nome.trim() || !chaveValida || procurando}
-            onClick={() => {
-              guardarNome();
-              if (chaveValida) void api.entrar(chaveValida, nome, personagem);
-            }}
-          >
-            {procurando ? "Procurando a sala…" : "Entrar"}
-          </button>
-          {procurando && (
-            <button type="button" className="btn btn-ghost" onClick={api.sair}>
-              Cancelar
-            </button>
-          )}
-        </div>
-        {api.erro && (
-          <p className={styles.erro} role="alert">
-            {api.erro}
+      <div className={gameCss.menuBox}>
+        <div className={styles.caixa}>
+          <h2 className={gameCss.menuTitulo}>Jogar online</h2>
+          <p className={styles.explica}>
+            Um jogador cria a sala e passa a chave; os outros entram com ela. Todos voam na mesma pista, se veem
+            transparentes e podem atacar com os poderes. Até 8 pessoas.
           </p>
-        )}
-        <p className={styles.privacidade}>
-          A conexão é direta entre os navegadores; o encontro passa por servidores públicos, que veem o seu IP.{" "}
-          <a href="/privacidade/#online" target="_blank" rel="noopener">
-            Privacidade
-          </a>
-        </p>
-        <button type="button" className="btn btn-ghost" onClick={onVoltar}>
-          Voltar ao menu
-        </button>
+          <label className={styles.campo}>
+            <span>Seu nome no jogo</span>
+            <input value={nome} maxLength={16} onChange={(e) => setNome(e.target.value)} onBlur={guardarNome} placeholder="Como os outros vão ver você" autoComplete="nickname" />
+          </label>
+          <p className={styles.dica}>Personagem: {personagemNome} (dá para trocar dentro da sala).</p>
+          <div className={styles.acoes}>
+            <button
+              type="button"
+              className="btn btn-gold"
+              disabled={!nome.trim() || procurando}
+              onClick={() => {
+                guardarNome();
+                void api.criar(nome, personagem);
+              }}
+            >
+              Criar sala
+            </button>
+          </div>
+          <div className={styles.ou}>ou</div>
+          {recentes.length > 0 && (
+            <div className={styles.bloco}>
+              <h3>Salas recentes</h3>
+              <ul className={styles.recentes}>
+                {recentes.map((r) => (
+                  <li key={r.chave}>
+                    <button
+                      type="button"
+                      className={styles.recente}
+                      disabled={!nome.trim() || procurando}
+                      onClick={() => {
+                        guardarNome();
+                        setChave(r.chave);
+                        void api.entrar(r.chave, nome, personagem);
+                      }}
+                    >
+                      <span className={styles.chaveRecente}>{r.chave}</span>
+                      <small>
+                        {procurando && chave === r.chave
+                          ? "procurando a sala…"
+                          : `${r.sua ? "criada por você" : r.host ? `sala de ${r.host}` : "sala"} · ${haQuanto(r.em, agora)}`}
+                      </small>
+                    </button>
+                    <button type="button" className={styles.esquecer} onClick={() => setRecentes(esquecerSala(r.chave))} aria-label={`Esquecer a sala ${r.chave}`} title="Esquecer">
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {!nome.trim() && <p className={styles.dica}>Escreva o seu nome para entrar.</p>}
+            </div>
+          )}
+          <label className={styles.campo}>
+            <span>Chave da sala</span>
+            <input
+              value={chave}
+              onChange={(e) => setChave(e.target.value)}
+              placeholder="Ex.: K7P-3QX"
+              autoCapitalize="characters"
+              spellCheck={false}
+              aria-invalid={!!chave && !chaveValida}
+            />
+          </label>
+          <div className={styles.acoes}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!nome.trim() || !chaveValida || procurando}
+              onClick={() => {
+                guardarNome();
+                if (chaveValida) void api.entrar(chaveValida, nome, personagem);
+              }}
+            >
+              {procurando ? "Procurando a sala…" : "Entrar"}
+            </button>
+            {procurando && (
+              <button type="button" className="btn btn-ghost" onClick={api.sair}>
+                Cancelar
+              </button>
+            )}
+          </div>
+          {(api.erro || api.naoAchou) && (
+            <div ref={avisoRef} className={styles.caixa}>
+              {api.erro && (
+                <p className={styles.erro} role="alert">
+                  {api.erro}
+                </p>
+              )}
+              {api.naoAchou && (
+                <div className={styles.acoes}>
+                  <button
+                    type="button"
+                    className="btn btn-gold"
+                    disabled={!nome.trim()}
+                    onClick={() => {
+                      guardarNome();
+                      if (api.naoAchou) void api.criar(nome, personagem, api.naoAchou);
+                    }}
+                  >
+                    Abrir a sala {api.naoAchou}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+          <p className={styles.privacidade}>
+            A conexão é direta entre os navegadores; o encontro passa por servidores públicos, que veem o seu IP.{" "}
+            <a href="/privacidade/#online" target="_blank" rel="noopener">
+              Privacidade
+            </a>
+          </p>
+          <button type="button" className="btn btn-ghost" onClick={onVoltar}>
+            Voltar ao menu
+          </button>
+        </div>
       </div>
     );
   }
@@ -235,161 +365,260 @@ export function SalaOnline({
   const ranking = ordem.map((x) => ({ ...x, lugar: ordem.findIndex((y) => y.pontos === x.pontos) + 1 }));
   const esperando = sala.fase === "lobby" || sala.fase === "votacao";
   const faltam = Math.max(0, modo.minimo - sala.jogadores.length);
+  const vidas = sala.vidas ?? 0;
+  const personagemDe = (id: string) => personagens.find((p) => p.id === id);
+  // trocar de personagem só antes da partida (a troca vale na próxima)
+  const podeTrocar = !!seletorPersonagem && naSala && esperando;
+  const editando = souHost && sala.fase === "lobby";
+
+  // o resumo da partida, para quem não ajusta (e para o anfitrião na votação)
+  const resumo = (
+    <dl className={styles.resumo}>
+      <div className={styles.resumoModo}>
+        <dt>Modo</dt>
+        <dd>
+          {modo.nome}
+          <small>{modo.descricao}</small>
+        </dd>
+      </div>
+      <div>
+        <dt>Pista</dt>
+        <dd>{NOME_NIVEL[sala.nivel]}</dd>
+      </div>
+      <div>
+        <dt>Vidas extras</dt>
+        <dd>{vidas ? <>❤️ {vidas}</> : "nenhuma"}</dd>
+      </div>
+      <div>
+        <dt>Poderes</dt>
+        <dd>{sala.soAtaque ? "só de ataque" : "todos"}</dd>
+      </div>
+      {sala.mapa && !esperando && (
+        <div>
+          <dt>Mapa</dt>
+          <dd>{nomeDoEstilo(sala.mapa)}</dd>
+        </div>
+      )}
+    </dl>
+  );
+
+  // o anfitrião ajusta a partida: modo, pista, vidas extras e só ataque
+  const ajustes = (
+    <div className={styles.ajustes}>
+      <fieldset className={styles.ajuste}>
+        <legend>Modo</legend>
+        <div className={`${styles.segmentos} ${styles.segmentosModo}`}>
+          {MODOS.map((m) => (
+            <label key={m.id} data-falta={sala.jogadores.length < m.minimo || undefined}>
+              <input type="radio" name="modo" checked={sala.modo === m.id} onChange={() => api.definir({ modo: m.id as Modo })} />
+              <span>{m.nome}</span>
+            </label>
+          ))}
+        </div>
+        <p className={styles.dica}>
+          {modo.descricao}
+          {faltam > 0 && ` A partir de ${modo.minimo} jogadores.`}
+        </p>
+      </fieldset>
+      <fieldset className={styles.ajuste}>
+        <legend>Dificuldade da pista</legend>
+        <div className={styles.segmentos} style={{ "--colunas": 3 } as CSSProperties}>
+          {([1, 2, 3] as const).map((n) => (
+            <label key={n}>
+              <input type="radio" name="nivel" checked={sala.nivel === n} onChange={() => api.definir({ nivel: n })} />
+              <span>{NOME_NIVEL[n]}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className={styles.ajusteLinha}>
+        <span className={styles.ajusteNome} id="vidas-sala">
+          Vidas extras no começo
+          <small>{vidas ? `Todos começam com ${textoVidas(vidas)}.` : "Todos começam sem vida extra."}</small>
+        </span>
+        <SeletorVidas valor={vidas} onMudar={(v) => api.definir({ vidas: v })} />
+      </div>
+      <label className={styles.opcaoSala}>
+        <input type="checkbox" checked={!!sala.soAtaque} onChange={(e) => api.definir({ soAtaque: e.target.checked })} />
+        <span>
+          <strong>Só poderes de ataque</strong>
+          <small>Os orbes trazem apenas os poderes que vão contra os adversários ({PODERES_OFENSIVOS.length} poderes).</small>
+        </span>
+      </label>
+    </div>
+  );
+
+  const mapas =
+    sala.fase === "votacao" ? (
+      <section className={styles.bloco} aria-labelledby="votacao-online">
+        <h3 id="votacao-online">Vote no mapa</h3>
+        <div className={styles.mapas}>
+          {sala.mapas.map((m) => (
+            <button key={m} type="button" className={styles.mapa} aria-pressed={sala.votos[eu] === m} onClick={() => api.votar(m)} disabled={!naSala}>
+              <span className={`${gameCss.swatch} ${styles.mapaAmostra}`} data-estilo={m} style={amostra(m) ? { background: amostra(m) } : undefined} aria-hidden />
+              <span className={styles.mapaNome}>{nomeDoEstilo(m)}</span>
+              <span className={styles.votos} aria-label={votos(m) === 1 ? "1 voto" : `${votos(m)} votos`}>
+                {sala.jogadores
+                  .filter((j) => sala.votos[j.id] === m)
+                  .map((j) => (
+                    <span key={j.id} className={styles.cor} style={{ background: j.cor }} title={j.nome} />
+                  ))}
+              </span>
+            </button>
+          ))}
+        </div>
+        <p className={styles.dica}>Empate: sorteio entre os mais votados.</p>
+      </section>
+    ) : sala.fase === "lobby" ? (
+      <section className={styles.bloco} aria-labelledby="mapas-online">
+        <h3 id="mapas-online">Mapas</h3>
+        <p className={styles.dica}>
+          {souHost
+            ? `Ao sortear, 4 dos seus ${disponiveis.length} estilos liberados vão para a votação.`
+            : "Quando o anfitrião sortear, 4 estilos liberados dele vão para a votação."}
+        </p>
+      </section>
+    ) : null;
+
+  const partida = (
+    <section className={styles.bloco} aria-labelledby="partida-online">
+      <h3 id="partida-online">A partida</h3>
+      {editando ? ajustes : resumo}
+    </section>
+  );
 
   return (
-    <div className={styles.caixa}>
-      <div className={styles.topo}>
-        <div>
+    <div className={styles.salaAmpla}>
+      {/* o alto fica sempre à vista: a chave, o convite, as suas moedas e o Sair */}
+      <header className={styles.cabecalho}>
+        <div className={styles.chaveBloco}>
           <p className={styles.rotulo}>Chave da sala</p>
           <p className={styles.chave}>{sala.chave}</p>
         </div>
-        <button type="button" className={gameCss.botaoRotulo} onClick={copiar}>
-          {copiado ? "Copiado!" : "Copiar convite"}
+        <button type="button" className={`${gameCss.botaoRotulo} ${styles.convite}`} onClick={copiar}>
+          <IconeCopiar /> {copiado ? "Copiado!" : "Copiar convite"}
         </button>
-      </div>
+        <Carteira total={moedas} ultima={ultima} />
+        <button type="button" className={`${gameCss.botaoRotulo} ${styles.sair}`} onClick={api.sair}>
+          <IconeSair /> Sair da sala
+        </button>
+      </header>
 
-      {!naSala && <p className={styles.aviso}>Uma partida está em andamento. Você entra na próxima.</p>}
-
-      <section className={styles.bloco} aria-labelledby="jogadores-online">
-        <h3 id="jogadores-online">
-          {sala.placarRodada > 0 ? "Ranking da sala" : "Jogadores"} ({sala.jogadores.length}/8)
-        </h3>
-        <ol className={styles.jogadores}>
-          {ranking.map(({ j, lugar, pontos }) => (
-            <li key={j.id} data-eu={j.id === eu || undefined}>
-              {sala.placarRodada > 0 && <span className={styles.lugarSala}>{lugar}º</span>}
-              <Nome j={j} eu={eu} host={sala.host} />
-              {sala.placarRodada > 0 && <span className={styles.pontosSala}>{pontos.toLocaleString("pt-BR")} pts</span>}
-              {sala.modo === "um-contra-todos" &&
-                (souHost && sala.fase === "lobby" ? (
-                  <label className={styles.unico}>
-                    <input type="radio" name="unico" checked={sala.unico === j.id} onChange={() => api.definir({ unico: j.id })} /> sozinho
-                  </label>
-                ) : (
-                  sala.unico === j.id && <span className={styles.selo}>sozinho</span>
-                ))}
-            </li>
-          ))}
-        </ol>
-        {sala.placarRodada > 0 && (
-          <p className={styles.dica}>
-            Pontos somados nas {sala.placarRodada === 1 ? "partida" : `${sala.placarRodada} partidas`} desta sala.
-          </p>
-        )}
-        {sala.modo === "um-contra-todos" && !sala.unico && <p className={styles.dica}>Sem ninguém marcado, quem joga sozinho é sorteado.</p>}
-      </section>
-
-      {sala.fase === "lobby" &&
-        (souHost ? (
-          <>
-            <fieldset className={styles.bloco}>
-              <legend>Modo</legend>
-              <div className={styles.modos}>
-                {MODOS.map((m) => (
-                  <label key={m.id} className={styles.modo} data-marcado={sala.modo === m.id || undefined}>
-                    <input type="radio" name="modo" checked={sala.modo === m.id} onChange={() => api.definir({ modo: m.id as Modo })} />
-                    <span>
-                      <strong>{m.nome}</strong>
-                      <small>
-                        {m.descricao} {sala.jogadores.length < m.minimo && `(a partir de ${m.minimo} jogadores)`}
-                      </small>
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <label className={styles.opcaoSala}>
-              <input type="checkbox" checked={!!sala.soAtaque} onChange={(e) => api.definir({ soAtaque: e.target.checked })} />
-              <span>
-                <strong>Só poderes de ataque</strong>
-                <small>Os orbes trazem apenas os poderes que vão contra os adversários ({PODERES_OFENSIVOS.length} poderes).</small>
-              </span>
-            </label>
-            <label className={styles.campo}>
-              <span>Dificuldade da pista</span>
-              <select value={sala.nivel} onChange={(e) => api.definir({ nivel: Number(e.target.value) as 1 | 2 | 3 })}>
-                {([1, 2, 3] as const).map((n) => (
-                  <option key={n} value={n}>
-                    {NOME_NIVEL[n]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className={styles.acoes}>
-              <button type="button" className="btn btn-gold" onClick={() => api.abrirVotacao(disponiveis)} disabled={disponiveis.length === 0}>
-                Sortear 4 mapas para votar
+      <div className={styles.corpo}>
+        {trocando && podeTrocar ? (
+          <section className={styles.trocarPersonagem} aria-label="Trocar personagem">
+            <div className={styles.trocarTopo}>
+              <p className={styles.dica}>Os outros veem a troca na hora.</p>
+              <button type="button" className="btn btn-gold btn-sm" onClick={() => setTrocando(false)}>
+                Pronto
               </button>
             </div>
-          </>
+            {seletorPersonagem}
+          </section>
         ) : (
-          <p className={styles.dica}>
-            {modo.nome}
-            {sala.soAtaque ? " · só poderes de ataque" : ""} · pista {NOME_NIVEL[sala.nivel]}. Aguardando quem criou a sala sortear os mapas.
-          </p>
-        ))}
+          <>
+            <section className={styles.colJogadores} aria-labelledby="jogadores-online">
+              <h3 id="jogadores-online">
+                {sala.placarRodada > 0 ? "Ranking da sala" : "Jogadores"} ({sala.jogadores.length}/8)
+              </h3>
+              {!naSala && <p className={styles.aviso}>Uma partida está em andamento. Você entra na próxima.</p>}
+              <ol className={styles.jogadores}>
+                {ranking.map(({ j, lugar, pontos }) => {
+                  const p = personagemDe(j.personagem);
+                  const meu = j.id === eu;
+                  return (
+                    <li key={j.id} data-eu={meu || undefined} style={{ "--cor": j.cor } as CSSProperties}>
+                      <span className={styles.retratoSala}>
+                        {p?.desenhar && <Retrato desenhar={p.desenhar} estilo={estiloRetrato} className={styles.retratoCanvas} />}
+                        {sala.placarRodada > 0 && <span className={styles.lugarSala}>{lugar}º</span>}
+                      </span>
+                      <span className={styles.jogadorInfo}>
+                        <span className={styles.nome}>
+                          <span className={styles.cor} style={{ background: j.cor }} aria-hidden />
+                          <span className={styles.nomeTexto}>{j.nome}</span>
+                        </span>
+                        {meu && podeTrocar ? (
+                          <button type="button" className={styles.trocar} onClick={() => setTrocando(true)} aria-label={`Trocar personagem (agora: ${p?.nome ?? personagemNome})`}>
+                            <span className={styles.personagemNome}>{p?.nome ?? personagemNome}</span> <span aria-hidden>✎</span>
+                          </button>
+                        ) : (
+                          <small className={styles.personagemNome}>{p?.nome ?? "Maleta"}</small>
+                        )}
+                      </span>
+                      <span className={styles.etiquetas}>
+                          {j.id === sala.host && (
+                            <span className={styles.selo} title="Criou a sala">
+                              anfitrião
+                            </span>
+                          )}
+                          {meu && <span className={styles.selo}>você</span>}
+                          {sala.modo === "um-contra-todos" &&
+                            (editando ? (
+                              <label className={styles.unico}>
+                                <input type="radio" name="unico" checked={sala.unico === j.id} onChange={() => api.definir({ unico: j.id })} /> sozinho
+                              </label>
+                            ) : (
+                              sala.unico === j.id && <span className={styles.selo}>sozinho</span>
+                            ))}
+                          {sala.placarRodada > 0 && <span className={styles.pontosSala}>{pontos.toLocaleString("pt-BR")} pts</span>}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+              {sala.placarRodada > 0 && (
+                <p className={styles.dica}>
+                  Pontos somados {sala.placarRodada === 1 ? "na partida" : `nas ${sala.placarRodada} partidas`} desta sala.
+                </p>
+              )}
+              {sala.modo === "um-contra-todos" && !sala.unico && <p className={styles.dica}>Sem ninguém marcado, quem joga sozinho é sorteado.</p>}
+            </section>
 
-      {sala.fase === "votacao" && (
-        <section className={styles.bloco} aria-labelledby="votacao-online">
-          <h3 id="votacao-online">Vote no mapa</h3>
-          <p className={styles.dica}>
-            {modo.nome}
-            {sala.soAtaque ? " · só poderes de ataque" : ""} · pista {NOME_NIVEL[sala.nivel]}. Empate: sorteio entre os mais votados.
-          </p>
-          <div className={styles.mapas}>
-            {sala.mapas.map((m) => (
-              <button key={m} type="button" className={styles.mapa} aria-pressed={sala.votos[eu] === m} onClick={() => api.votar(m)} disabled={!naSala}>
-                <span className={gameCss.swatch} data-estilo={m} style={amostra(m) ? { background: amostra(m) } : undefined} aria-hidden />
-                <span className={styles.mapaNome}>{nomeDoEstilo(m)}</span>
-                <span className={styles.votos} aria-label={`${votos(m)} votos`}>
-                  {sala.jogadores
-                    .filter((j) => sala.votos[j.id] === m)
-                    .map((j) => (
-                      <span key={j.id} className={styles.cor} style={{ background: j.cor }} title={j.nome} />
-                    ))}
-                </span>
-              </button>
-            ))}
-          </div>
-          {souHost ? (
-            <div className={styles.acoes}>
+            {/* à direita, o que se decide agora: a votação do mapa, ou os ajustes (o anfitrião) e o resumo da partida */}
+            <div className={styles.colPartida}>{sala.fase === "votacao" ? mapas : partida}</div>
+            {/* sob os jogadores: o resumo (na votação) ou como saem os mapas, e os poderes do online */}
+            <div className={styles.colExtra}>
+              {sala.fase === "votacao" ? partida : mapas}
+              <DobraPoderesOnline />
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* embaixo, sempre à vista: o que fazer agora */}
+      <footer className={styles.rodape}>
+        {sala.fase === "lobby" &&
+          (souHost ? (
+            <button type="button" className="btn btn-gold" onClick={() => api.abrirVotacao(disponiveis)} disabled={disponiveis.length === 0}>
+              Sortear 4 mapas para votar
+            </button>
+          ) : (
+            <p className={styles.dica}>Aguardando o anfitrião sortear os mapas.</p>
+          ))}
+        {sala.fase === "votacao" &&
+          (souHost ? (
+            <>
               <button type="button" className="btn btn-gold" onClick={api.comecar} disabled={faltam > 0}>
                 ▶ Começar a partida
               </button>
               <button type="button" className="btn btn-ghost" onClick={api.voltarAoLobby}>
                 Mudar o modo
               </button>
-            </div>
+            </>
           ) : (
-            <p className={styles.dica}>A partida começa quando quem criou a sala mandar.</p>
-          )}
-          {faltam > 0 && <p className={styles.dica}>Faltam {faltam} jogador(es) para o modo {modo.nome}.</p>}
-        </section>
-      )}
-
-      {(esperando || !naSala) && (
-        <section className={styles.bloco} aria-label="Enquanto espera">
-          <div className={styles.acoes}>
-            {onTreinar && (
-              <button type="button" className="btn btn-primary" onClick={onTreinar}>
-                Treinar perguntas enquanto espera
-              </button>
-            )}
-          </div>
-          {seletorPersonagem && naSala && (
-            <details className={styles.dobra}>
-              <summary>Trocar personagem · {personagemNome}</summary>
-              {seletorPersonagem}
-            </details>
-          )}
-          <DobraPoderesOnline />
-        </section>
-      )}
-
-      <div className={styles.acoes}>
-        <button type="button" className="btn btn-ghost" onClick={api.sair}>
-          Sair da sala
-        </button>
-      </div>
+            <p className={styles.dica}>A partida começa quando o anfitrião mandar.</p>
+          ))}
+        {(esperando || !naSala) && onTreinar && (
+          <button type="button" className="btn btn-primary" onClick={onTreinar} title="Treinar perguntas enquanto espera">
+            Treinar perguntas
+          </button>
+        )}
+        {faltam > 0 && sala.fase === "votacao" && (
+          <p className={styles.dica}>
+            Faltam {faltam} {faltam === 1 ? "jogador" : "jogadores"} para o modo {modo.nome}.
+          </p>
+        )}
+      </footer>
     </div>
   );
 }
@@ -410,8 +639,11 @@ export function ContagemOnline({ inicio }: { inicio: number }) {
   );
 }
 
-/** No alto da partida: quantos adversários (e aliados) ainda voam, e o botão que mostra ou esconde os transparentes. */
-export function ContadorOnline({ sala, eu, ver, onAlternar }: { sala: EstadoSala; eu: string; ver: boolean; onAlternar: () => void }) {
+/**
+ * No alto da partida: quantos adversários (e aliados) ainda voam, o botão que mostra ou esconde os transparentes e o
+ * Sair da sala (sempre à vista; ele pergunta antes).
+ */
+export function ContadorOnline({ sala, eu, ver, onAlternar, onSair }: { sala: EstadoSala; eu: string; ver: boolean; onAlternar: () => void; onSair: () => void }) {
   const adversarios = oponentesVivos(eu, sala.times, sala.eliminados).length;
   const aliados = aliadosVivos(eu, sala.times, sala.eliminados).length;
   const emTimes = sala.modo !== "todos";
@@ -421,6 +653,9 @@ export function ContadorOnline({ sala, eu, ver, onAlternar }: { sala: EstadoSala
       {emTimes && <span title="Aliados ainda voando">🤝 {aliados}</span>}
       <button type="button" onClick={onAlternar} aria-pressed={ver} title={ver ? "Esconder os outros jogadores" : "Mostrar os outros jogadores"} aria-label="Outros jogadores transparentes">
         👻
+      </button>
+      <button type="button" className={styles.sairPartida} onClick={onSair} title="Sair da sala" aria-label="Sair da sala">
+        <IconeSair />
       </button>
     </div>
   );
@@ -531,11 +766,16 @@ function textoDaPergunta(id: string, nomes?: string[]): { caso: string; comando:
 export function PainelEspectador({
   api,
   seguindo,
+  moedas,
   onSeguir,
+  onSair,
 }: {
   api: ApiSala;
   seguindo: string | null;
+  /** as moedas que você fez nesta partida (já guardadas) */
+  moedas: number | null;
   onSeguir: (id: string) => void;
+  onSair: () => void;
 }) {
   const { sala, eu, perguntas } = api;
   const placar = usePlacar(api);
@@ -562,7 +802,15 @@ export function PainelEspectador({
   const jogadorDe = (id: string) => sala.jogadores.find((j) => j.id === id);
   return (
     <div className={styles.espectador}>
-      <p className={styles.rotulo}>Você foi eliminado{sala.modo === "todos" && saida >= 0 ? ` · ${naPartida - saida}º lugar` : ""}</p>
+      <div className={styles.espectadorTopo}>
+        <p className={styles.rotulo}>
+          Você foi eliminado{sala.modo === "todos" && saida >= 0 ? ` · ${naPartida - saida}º lugar` : ""}
+          {moedas !== null && <> · +{formatarMoedas(moedas)}</>}
+        </p>
+        <button type="button" className={`${gameCss.botaoRotulo} ${styles.sairPequeno}`} onClick={onSair}>
+          <IconeSair /> Sair da sala
+        </button>
+      </div>
       <div className={styles.seguir} role="group" aria-label="Assistir a">
         {vivos.map((j) => (
           <button key={j.id} type="button" aria-pressed={assistido?.id === j.id} onClick={() => onSeguir(j.id)} style={{ "--cor": j.cor } as CSSProperties}>
@@ -612,11 +860,14 @@ export function PainelEspectador({
 export function ResultadoOnline({
   api,
   resultado,
+  total,
   onNova,
   onSair,
 }: {
   api: ApiSala;
   resultado: { lugar: number; moedas: number; bonus: number } | null;
+  /** as moedas que você tem agora (já com as desta partida e o bônus) */
+  total: number;
   onNova: () => void;
   onSair: () => void;
 }) {
@@ -631,16 +882,38 @@ export function ResultadoOnline({
   return (
     <div className={gameCss.menu}>
       <div className={`${gameCss.menuBox} ${styles.resultado}`}>
-        <p className={styles.rotulo}>Fim da partida</p>
+        <div className={styles.resultadoTopo}>
+          <p className={styles.rotulo}>Fim da partida</p>
+          <button type="button" className={`${gameCss.botaoRotulo} ${styles.sairPequeno}`} onClick={onSair}>
+            <IconeSair /> Sair da sala
+          </button>
+        </div>
         <h2 className={gameCss.menuTitulo}>{venceu ? "Vitória!" : resultado ? `${resultado.lugar}º lugar` : "Resultado"}</h2>
         {resultado && (
-          <p className={styles.bonus}>
-            {resultado.bonus > 0
-              ? `Bônus de ${Math.round((BONUS_COLOCACAO[resultado.lugar] ?? 0) * 100)}%: +${resultado.bonus} moedas (sobre ${resultado.moedas} da partida).`
-              : resultado.lugar <= 3
-                ? "Sem moedas nesta partida, sem bônus."
-                : "Bônus só para os três primeiros lugares."}
-          </p>
+          <div className={styles.ganhos}>
+            <div className={styles.ganho}>
+              <span className={styles.ganhoRotulo}>Nesta partida</span>
+              <strong className={styles.ganhoValor}>
+                <span className={gameCss.moedaIcone} aria-hidden /> +{abreviarMoedas(resultado.moedas + resultado.bonus)}
+              </strong>
+              <small>
+                {resultado.bonus > 0
+                  ? `${formatarMoedas(resultado.moedas)} no voo + ${abreviarMoedas(resultado.bonus)} de bônus (${Math.round((BONUS_COLOCACAO[resultado.lugar] ?? 0) * 100)}%)`
+                  : resultado.lugar <= 3
+                    ? resultado.moedas > 0
+                      ? `${formatarMoedas(resultado.moedas)} no voo`
+                      : "Sem moedas nesta partida, sem bônus."
+                    : `${formatarMoedas(resultado.moedas)} no voo · bônus só para os três primeiros`}
+              </small>
+            </div>
+            <div className={styles.ganho}>
+              <span className={styles.ganhoRotulo}>Você tem</span>
+              <strong className={styles.ganhoValor}>
+                <span className={gameCss.moedaIcone} aria-hidden /> {abreviarMoedas(total)}
+              </strong>
+              <small>no total</small>
+            </div>
+          </div>
         )}
         <ol className={styles.placar}>
           {linhas.map(({ j, lugar, time }) => (
@@ -658,11 +931,8 @@ export function ResultadoOnline({
               Nova partida
             </button>
           ) : (
-            <p className={styles.dica}>Aguardando quem criou a sala começar outra.</p>
+            <p className={styles.dica}>Aguardando o anfitrião começar outra.</p>
           )}
-          <button type="button" className="btn btn-ghost" onClick={onSair}>
-            Sair da sala
-          </button>
         </div>
       </div>
     </div>

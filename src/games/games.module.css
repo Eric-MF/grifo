@@ -69,6 +69,11 @@
   position: absolute; inset: 0; display: grid; place-items: center; padding: 1rem; overflow: auto;
   background: radial-gradient(ellipse at center, rgb(3 17 44 / 0.35), rgb(3 17 44 / 0.7));
 }
+/* a sala do jogo online ocupa o palco quase todo (a caixa dela é larga e tem a altura do palco) */
+.menuSala { padding: 0.6rem; }
+@media (max-width: 420px) {
+  .menuSala { padding: 0.35rem; }
+}
 /* estilo Pixel: painel com a moldura 8-bit (9-slice), sem o canto arredondado do estilo normal */
 .menuPixel { border-radius: 0; border: 0; padding: 1.1rem 1.4rem; border-image: var(--moldura) 3 fill / 12px stretch; image-rendering: pixelated; box-shadow: none; }
 .menuBox {

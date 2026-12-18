@@ -106,8 +106,8 @@ describe("mensagens da rede", () => {
   it("aceita as válidas e recusa as malformadas", () => {
     expect(mensagemValida({ t: "v", y: 0.4, v: -0.68, g: 2.4, m: 1.2, p: 3.2, s: 0.7, e: 0, pt: 3 })).toBe(true);
     expect(mensagemValida({ t: "v", y: 0.4, v: -0.68, g: 2.4, m: 1.2, p: 3.2, s: 0.7, e: 5, pt: 3 })).toBe(false);
-    expect(mensagemValida({ t: "ataque", efeito: "missil", nome: "Mandado de prisão" })).toBe(true);
-    expect(mensagemValida({ t: "ataque", efeito: "missil" })).toBe(false);
+    expect(mensagemValida({ t: "ataque", poder: "honorarios" })).toBe(true);
+    expect(mensagemValida({ t: "ataque", efeito: "missil", nome: "Mandado de prisão" })).toBe(false);
     expect(mensagemValida({ t: "v", y: "0.4" })).toBe(false);
     expect(mensagemValida({ t: "penhora", moedas: 9999 })).toBe(false);
     expect(mensagemValida({ t: "palpite", texto: "x".repeat(500) })).toBe(false);
