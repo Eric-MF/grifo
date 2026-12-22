@@ -1,0 +1,64 @@
+/* Recordes e badges (Badges.tsx). As medalhas têm cor própria, a mesma em todos os temas: é o metal, não um estado. */
+.recordes { list-style: none; margin: 1rem 0 0.6rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 0.75rem; }
+.recordes li { display: grid; align-content: start; gap: 0.15rem; padding: 1rem 1.15rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.recordes span { font-size: 0.86rem; color: var(--muted); }
+.recordes strong { font-size: 1.9rem; font-weight: 800; line-height: 1.1; color: var(--accent-ink); font-variant-numeric: tabular-nums; }
+.recordes small { font-size: 0.84rem; color: var(--muted); }
+
+.badges { list-style: none; margin: 0.9rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); grid-auto-flow: dense; gap: 0.75rem; }
+.badge {
+  position: relative; width: 100%; height: 100%; display: grid; grid-template-rows: auto auto auto auto 1fr; justify-items: center; align-items: start; gap: 0.35rem; padding: 1.1rem 0.75rem 1rem;
+  border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); font: inherit; text-align: center; cursor: pointer; transition: border-color 0.15s, transform 0.15s;
+}
+.badge:hover { border-color: var(--accent); }
+.badge:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.badge[aria-expanded="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.badge > strong { font-size: 0.95rem; line-height: 1.2; }
+.nivel { font-size: 0.8rem; font-weight: 700; color: var(--accent-ink); }
+.badge[data-nivel="0"] .nivel { color: var(--muted); }
+.badge small { font-size: 0.8rem; line-height: 1.35; color: var(--muted); font-variant-numeric: tabular-nums; }
+.barra { width: 100%; height: 6px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
+.barra > span { display: block; height: 100%; background: var(--accent-ink); }
+.novo {
+  position: absolute; top: 0.6rem; right: 0.6rem; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 0.72rem; font-weight: 800;
+}
+
+.medalha { --metal: var(--border); --dentro: var(--surface-2); --traco: var(--muted); width: 6rem; height: 6rem; transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.3); }
+:global([data-theme="contraste"]) .medalha[data-nivel="0"] { --metal: #555; }
+.medalha[data-pequena] { width: 3rem; height: 3rem; }
+.medalha[data-nivel="1"] { --metal: #b8703f; --dentro: #3a2116; --traco: #f0b48a; }
+.medalha[data-nivel="2"] { --metal: #b9c3cf; --dentro: #25344a; --traco: #eef2f7; }
+.medalha[data-nivel="3"] { --metal: #d69c45; --dentro: #3a2708; --traco: #ffe0a3; }
+.medalha[data-nivel="4"] { --metal: #9fd3e6; --dentro: #123a4a; --traco: #e2f6fd; }
+.medalha[data-nivel="5"] { --metal: #f5c542; --dentro: #5b1230; --traco: #fff1c2; }
+.medalha [data-parte="selo"] { fill: var(--metal); }
+.medalha [data-parte="dentro"] { fill: var(--dentro); }
+.medalha [data-parte="fio"] { fill: none; stroke: var(--metal); stroke-width: 1.5; stroke-dasharray: 2 3; }
+.medalha [data-parte="icone"] { fill: none; stroke: var(--traco); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.badge:hover .medalha { transform: rotate(-8deg) scale(1.05); }
+.badge[data-novo] .medalha { animation: chegou 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
+@keyframes chegou { from { transform: scale(0.4) rotate(-40deg); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.escada { grid-column: 1 / -1; display: grid; gap: 0.9rem; padding: 1.1rem 1.25rem; border: 1px solid var(--accent); border-radius: 16px; background: var(--surface); }
+.escada > p { margin: 0; }
+.escada > a { justify-self: start; }
+.escada ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.6rem; }
+.escada ol li { display: grid; justify-items: center; align-content: start; gap: 0.1rem; text-align: center; color: var(--muted); font-size: 0.84rem; }
+.escada ol li[data-tem] strong { color: var(--text); }
+.escada ol span { font-variant-numeric: tabular-nums; }
+.escada ol small { font-size: 0.78rem; }
+
+@media (max-width: 760px) {
+  .recordes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+  .recordes li { padding: 0.8rem 0.9rem; }
+  .recordes strong { font-size: 1.55rem; }
+  .badges { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+  .medalha { width: 5rem; height: 5rem; }
+  .escada ol { grid-template-columns: 1fr; gap: 0.5rem; }
+  .escada ol li { grid-template-columns: 3rem 5rem 1fr auto; justify-items: start; align-items: center; gap: 0.6rem; text-align: left; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .medalha, .badge { transition: none; }
+  .badge:hover .medalha { transform: none; }
+  .badge[data-novo] .medalha { animation: none; }
+}

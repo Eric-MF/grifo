@@ -225,8 +225,14 @@ perguntas:
 ```
 
 Os níveis do jogo:
-1. **Fácil:** a tese e quatro artigos, ou o artigo e quatro teses. O artigo aparece só pelo número, sem o texto.
-2. **Médio:** digitar o ponto central (a tese).
+1. **Fácil:** a tese e quatro artigos, só pelo número, sem o texto. Tem três degraus (`src/quiz/facil.ts`), que sobem e
+   descem sozinhos pela regra dos níveis (4 acertos em 5 sobem, 3 erros em 5 descem) e não aparecem na tela (sem aviso e
+   sem número):
+   - **Fácil 1:** artigos de códigos e súmulas de tribunais diferentes;
+   - **Fácil 2:** o mesmo código (ou as súmulas do mesmo tribunal), artigos diferentes;
+   - **Fácil 3:** o mesmo artigo, parágrafos, incisos e alíneas diferentes. A tese que se apoia no artigo inteiro, e a
+     súmula, vêm com os números mais próximos.
+2. **Médio:** uma resposta escrita só: a tese ou o artigo dela (artigo e lei), sorteado com a questão.
 3. **Difícil:** o ponto central e o artigo, com o parágrafo, o inciso ou a alínea.
 
 - **Tese:** começa pelo instituto e se lê sem a pergunta, porque o fácil mostra só ela: "Desclassificação para furto
@@ -236,14 +242,19 @@ Os níveis do jogo:
 - **Introdução e pergunta:** sem os termos aceitos (o build avisa) e sem citar artigos.
 - **Fora do jogo:** endereçamento, prazo, pedidos genéricos, rol de testemunhas e todo item sem artigo. Sai também o
   item cuja resposta a lei nova superou, com a nota em `atualizado.notas` do exame.
-- **Alternativas erradas do fácil:** o build as tira das teses e dos artigos das outras perguntas, das mais parecidas
-  para as outras.
+- **Alternativas erradas do fácil:** o build as monta (`src/quiz/erradasDoFacil.ts`), uma lista por degrau, com os
+  artigos das outras perguntas e com as divisões que cada artigo tem hoje em `content/leis-texto`. Ficam de fora o que a
+  pergunta aceita, o que o gabarito cita e, nos degraus 1 e 2, o artigo que trata do mesmo assunto. Se a lei da resposta
+  ainda não está no site, os degraus 2 e 3 repetem o 1: inclua a lei (veja "Lei nova no leitor", abaixo).
 
 ### Peças e leis
 
 - **Sinônimo de peça** ("RESE", "defesa prévia"): acrescente em `aliases` de `content/pecas.yaml`.
 - **Apelido de lei** ("lei de drogas"): acrescente em `content/leis.yaml`. Qualquer "Lei 1234"
   já é reconhecida sem cadastro.
+- **Lei nova no leitor** (Vade Mecum): cadastre em `content/leis.yaml` com `ler: true`, `tipo`, `numero`, `ano` e o
+  endereço do Planalto, e rode `npm run leis -- lei-7960` (o id dela). O comando baixa só essa lei, e as citações dela
+  no site passam a ter link.
 
 ---
 

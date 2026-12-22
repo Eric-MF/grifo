@@ -24,6 +24,8 @@ export interface Evento {
   r: 0 | 1;
   /** id da pergunta ou do exame */
   q?: string;
+  /** nas perguntas de tese que pedem a tese: 1 acertou, 0 errou (o `r` é o do artigo) */
+  x?: 0 | 1;
 }
 
 export type NivelErro = "baixo" | "medio" | "alto";
@@ -101,7 +103,7 @@ export function eventosDeDispositivos(
   r: 0 | 1,
   o: Origem,
   lex: Lexico,
-  { q, t = Date.now() }: { q?: string; t?: number } = {},
+  { q, x, t = Date.now() }: { q?: string; x?: 0 | 1; t?: number } = {},
 ): Evento[] {
   const vistos = new Set<string>();
   const eventos: Evento[] = [];
@@ -125,7 +127,7 @@ export function eventosDeDispositivos(
     const chave = `${d}:${a}`;
     if (vistos.has(chave)) continue;
     vistos.add(chave);
-    eventos.push({ t, o, d, a, ...extra, r, ...(q ? { q } : {}) });
+    eventos.push({ t, o, d, a, ...extra, r, ...(q ? { q } : {}), ...(x === undefined ? {} : { x }) });
   }
   return eventos;
 }

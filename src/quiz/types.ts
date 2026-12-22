@@ -1,6 +1,13 @@
 // Tipos do banco de perguntas (compartilhado por todos os jogos).
+import type { TemaPeca } from "@/lib/estatisticas/temas";
 
 export type Nivel = 1 | 2 | 3; // 1 fácil (alternativas) · 2 médio (digita a resposta) · 3 difícil (+ artigo com parágrafo/inciso/alínea)
+
+/** O degrau dentro do Fácil: 1 códigos diferentes, 2 artigos do mesmo código, 3 divisões do mesmo artigo (src/quiz/facil.ts). */
+export type SubFacil = 1 | 2 | 3;
+
+/** O que a tese pede para escrever: o ponto central, o artigo ou os dois. */
+export type PedeTese = "tese" | "artigo" | "ambos";
 
 /** O que a pergunta cobra; o usuário escolhe quais entram no jogo e no treino. */
 export type Categoria = "peca" | "peca-detalhe" | "discursiva" | "objetiva";
@@ -39,13 +46,18 @@ export interface PerguntaPeca extends Base {
 /**
  * Uma tese da tabela de pontos da FGV (da peça ou de uma questão discursiva), com o artigo em que ela se apoia. O `caso`
  * é a introdução curta (sem a resposta); o caso inteiro da prova fica em `enunciado`, para quem quiser ler.
- *   - Fácil: alternativas. Ou o artigo da tese dada, ou a tese do artigo dado (o texto do artigo não aparece).
- *   - Médio: digitar o ponto central (`comando` pergunta; `aceitos` corrige), como "homicídio culposo".
+ *   - Fácil: alternativas. O artigo da tese dada, em três degraus de distância entre as erradas (`noFacil`).
+ *   - Médio: uma resposta escrita só, conforme `noMedio`: o ponto central (`comando` pergunta; `aceitos` corrige), como
+ *     "homicídio culposo", ou o artigo da tese dada (artigo e lei).
  *   - Difícil: o ponto central e o artigo, com parágrafo, inciso ou alínea.
  */
 export interface PerguntaTese extends Base {
   formato: "tese";
   secao?: string;
+  /** a parte da peça, só em "Por dentro da peça" (src/lib/estatisticas/temas.ts) */
+  tema?: TemaPeca;
+  /** os assuntos da tese (ids de ASSUNTOS, em src/lib/estatisticas/teses.ts) */
+  assuntos?: string[];
   /** o caso completo, como está na prova */
   enunciado: string;
   /** o ponto central, como aparece na correção ("Desclassificação para homicídio culposo") */
@@ -56,8 +68,12 @@ export interface PerguntaTese extends Base {
   artigos: string[];
   /** quanto o item vale na tabela da FGV (o peso dele no sorteio de "Por dentro da peça") */
   valor: number;
-  /** alternativas erradas do nível fácil: outros artigos e outras teses, das mais parecidas para as outras */
-  erradas: { artigos: string[]; teses: string[] };
+  /** o que o médio pede, sorteado com a questão (src/quiz/banco.ts); sem isto, a tese */
+  noMedio?: "tese" | "artigo";
+  /** o degrau do Fácil em que a questão saiu (src/quiz/banco.ts); sem isto, o 1 */
+  noFacil?: SubFacil;
+  /** alternativas erradas do Fácil, uma lista por degrau (src/quiz/erradasDoFacil.ts) */
+  erradas: { codigos: string[]; artigos: string[]; dispositivos: string[] };
 }
 
 export type Letra = "A" | "B" | "C" | "D";

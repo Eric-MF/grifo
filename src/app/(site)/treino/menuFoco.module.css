@@ -188,6 +188,8 @@
 .barras[data-nivel="2"] { --c: #ff8a3d; }
 .barras[data-nivel="3"] { --c: #ff3d4a; }
 .barras span { width: 14px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--c) 18%, var(--border)); transition: background 0.3s, box-shadow 0.3s; }
+/* mais de 4 acertos até o próximo nível: barrinhas menores, para caber ao lado do menu no celular */
+.barras:has(span:nth-child(5)) span { width: 9px; }
 .barras span[data-cheia] {
   background: linear-gradient(90deg, var(--c), color-mix(in srgb, var(--c) 55%, #fff)); box-shadow: 0 0 6px var(--c);
   animation: acender 1.8s ease-in-out infinite alternate; animation-delay: calc(var(--i, 0) * 0.15s);

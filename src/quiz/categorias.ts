@@ -10,13 +10,13 @@ export const CATEGORIAS: { id: Categoria; nome: string; resumo: string }[] = [
   {
     id: "peca-detalhe",
     nome: "Por dentro da peça",
-    resumo: "Tudo o que a peça cobra além do nome: endereçamento e competência, prazo, preliminares, teses de mérito e pedidos.",
+    resumo: "Tudo o que a peça cobra além do nome: endereçamento e competência, prazo, preliminares, teses de mérito e pedidos. No Fácil, alternativas; no Médio, você escreve uma coisa só, a tese ou o artigo; no Difícil, as duas.",
   },
   {
     id: "discursiva",
     nome: "Questões discursivas",
     resumo:
-      "Perguntas tiradas das 4 questões discursivas de cada exame. Responda a tese e o dispositivo, como no padrão de respostas da FGV.",
+      "Perguntas tiradas das 4 questões discursivas de cada exame. Responda a tese e o dispositivo, como no padrão de respostas da FGV. No Fácil, alternativas; no Médio, uma coisa só, a tese ou o artigo; no Difícil, as duas.",
   },
   {
     id: "objetiva",

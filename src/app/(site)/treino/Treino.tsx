@@ -12,13 +12,14 @@ import type { EstadoNarrador } from "@/lib/fala/narrador";
 import { gravarPrefsDaVoz, lerPrefsDaVoz, outraVelocidade, outroVolume, PREFS_DA_VOZ, VELOCIDADE_MAX, VELOCIDADE_MIN, VOLUME_MIN, type PrefsDaVoz } from "@/lib/fala/prefs-voz";
 import { useTelaAcesa } from "@/lib/tela-acesa";
 import {
-  ACERTOS_PARA_SUBIR,
+  acertosDoNivel,
   ajustarTipos,
   faltamParaDescer,
   faltamParaSubir,
   iniciarAutomatico,
   intervaloDaRecapitulacao,
   lerAutomatico,
+  nivelVizinho,
   noFinal,
   ORDEM_AUTOMATICO,
   proximaDoAutomatico,
@@ -28,7 +29,8 @@ import {
   type EstadoAutomatico,
   type QuestaoAutomatica,
 } from "@/quiz/automatico";
-import { sortearPergunta, tamanhoAcervo } from "@/quiz/banco";
+import { anotarNoDegrau } from "@/quiz/facil";
+import { sortearPergunta, tamanhoAcervo, tamanhoDoRecorte } from "@/quiz/banco";
 import { CATEGORIAS_PADRAO, CHAVE_CATEGORIAS, nomeCategoria } from "@/quiz/categorias";
 import { avancarNoToque, ehToque, focarCampoDaQuestao, PerguntaCorpo, QuestaoRevista, type Revisao, type TratadorVoz } from "@/quiz/PerguntaCorpo";
 import { FOLGA_SEG, folgaSeg, janelaSeg, maximoTreino, NOME_NIVEL, pontuar, TAMANHO_TREINO, TAMANHOS_TREINO } from "@/quiz/pontuacao";
@@ -43,14 +45,15 @@ import {
   type Rodada,
   type Tamanho,
 } from "@/quiz/recordes";
+import { lerRecorte, nomeDoRecorte, type Recorte } from "@/quiz/recorte";
 import { SeletorCategorias } from "@/quiz/SeletorCategorias";
 import { SonsDoTreino } from "@/quiz/sons";
 import { progressoDoStrike, registrarStrike, STRIKE_ZERO, tamanhoDoStrike, type EstadoStrike } from "@/quiz/strike";
-import type { Categoria, Nivel, Pergunta } from "@/quiz/types";
-import type { Correcao } from "@/quiz/verificar";
+import type { Categoria, Nivel, Pergunta, SubFacil } from "@/quiz/types";
+import { pedeDaTese, type Correcao } from "@/quiz/verificar";
 import { artigosParaLer } from "@/quiz/artigosFalados";
 import { correcaoFalada, desbloquearVoz, leituraDisponivel, Locutor, partesDaQuestao, type LeituraDaQuestao, type TrechoLido } from "@/quiz/locutor";
-import { AJUDA_DO_TREINO, ajusteDaVoz, comandoDaLeitura, dicaDaVoz, interpretarResposta, pareceEco, type AjusteDaVoz, type ComandoDaLeitura, type ContextoVoz } from "@/quiz/voz";
+import { AJUDA_DO_TREINO, ajusteDaVoz, comandoDaLeitura, contextoDaTese, dicaDaVoz, interpretarResposta, pareceEco, type AjusteDaVoz, type ComandoDaLeitura, type ContextoVoz } from "@/quiz/voz";
 import { BarrasDoNivel, DURACAO_REVOADA, ItemMenu, MenuFoco, RevoadaStrike, SomDoMenu, XpFoco } from "./MenuFoco";
 import { fmt, ResultadoTreino } from "./ResultadoTreino";
 import { fmtVelocidade } from "@/components/leis/ControlesDaVoz";
@@ -200,7 +203,7 @@ function ondeEsta(e: EstadoAutomatico): string {
   return noFinal(e) ? "modo final, todos os tipos no Difícil" : `${nomeCategoria(e.tipos[e.etapa]!)} · ${NOME_NIVEL[e.nivel]}`;
 }
 
-/** O aviso de que o modo automático avançou, no topo da questão seguinte. */
+/** O aviso de que o nível mudou (no modo automático, também o tipo), no topo da questão seguinte. */
 function textoDoAvanco(a: NonNullable<Avanco>): string {
   if (a.tipo === "nivel") return `Subiu para o ${NOME_NIVEL[a.nivel]}!`;
   if (a.tipo === "desceu") return `Desceu para o ${NOME_NIVEL[a.nivel]}. Com 4 acertos em 5, sobe de novo.`;
@@ -280,15 +283,15 @@ function OpcaoDescer({ valor, onChange }: { valor: boolean; onChange: (d: boolea
       <input type="checkbox" checked={valor} onChange={(e) => onChange(e.target.checked)} />
       <span>
         <strong>Descer de nível quando errar muito</strong>
-        <small>3 erros nas últimas 5 questões do nível voltam um nível (no Fácil e no modo final, não desce).</small>
+        <small>3 erros nas últimas 5 questões do nível voltam um nível (no começo do Fácil e no modo final, não desce).</small>
       </span>
     </label>
   );
 }
 
 const NIVEIS: { n: Nivel; desc: string }[] = [
-  { n: 1, desc: "Todas as questões com alternativas" },
-  { n: 2, desc: "Digite a resposta: a peça e o artigo, ou a tese e o dispositivo. Objetivas com menos tempo" },
+  { n: 1, desc: "Todas as questões com alternativas, cada vez mais parecidas conforme você acerta" },
+  { n: 2, desc: "Digite a resposta: a peça e o artigo; nas teses, uma coisa só, a tese ou o artigo. Objetivas com menos tempo" },
   { n: 3, desc: "Resposta completa, com parágrafo, inciso ou alínea. Objetivas com o tempo mais curto" },
 ];
 
@@ -392,6 +395,8 @@ export function Treino() {
   const vistas = useRef(new Set<string>());
   const infinito = tamanho === "infinito";
   const [automatico, setAutomatico] = useState(true);
+  // o treino dirigido, pedido no endereço (os botões de "Meu desempenho"): só as perguntas de uma parte ou de um assunto
+  const [recorte, setRecorte] = useState<Recorte | null>(null);
   // sem número de questões: termina quando o aluno encerra (o recorde é gravado a cada resposta)
   const semFim = infinito;
   const [foco, setFoco] = useState(false);
@@ -523,7 +528,10 @@ export function Treino() {
     // padrão: infinito, com o automático e o pulo do acerto ligados. "automatico" já foi uma quantidade: vira o infinito
     const t = lerJSON<Tamanho | "automatico">(CHAVE_TAMANHO, "infinito");
     setTamanho(t === "infinito" || t === "automatico" ? "infinito" : (TAMANHOS_TREINO as readonly number[]).includes(t) ? t : TAMANHO_TREINO);
-    setAutomatico(lerJSON<boolean>(CHAVE_AUTOMATICO_LIGADO, true));
+    // o treino dirigido não sobe de tipo: fica no modo de escolher o nível, sem mudar a preferência guardada
+    const pedido = lerRecorte(location.search);
+    setRecorte(pedido);
+    setAutomatico(!pedido && lerJSON<boolean>(CHAVE_AUTOMATICO_LIGADO, true));
     setTiposAuto(tiposNaOrdem(lerJSON<Categoria[]>(CHAVE_AUTOMATICO_TIPOS, ORDEM_AUTOMATICO)));
     setAuto(lerAutomatico(lerJSON<unknown>(CHAVE_AUTOMATICO, null)));
     setSons(lerJSON<boolean>(CHAVE_SONS, true));
@@ -871,9 +879,15 @@ export function Treino() {
     gravarJSON(CHAVE_AUTOMATICO_LIGADO, a);
   };
 
-  const proximaPergunta = (cats = categorias): Pergunta => {
+  const sairDoRecorte = () => {
+    setRecorte(null);
+    setAutomatico(lerJSON<boolean>(CHAVE_AUTOMATICO_LIGADO, true));
+    history.replaceState(null, "", location.pathname);
+  };
+
+  const proximaPergunta = (cats = categorias, facil?: SubFacil): Pergunta => {
     for (let i = 0; i < 20; i++) {
-      const p = sortearPergunta({ categorias: cats });
+      const p = sortearPergunta({ categorias: cats, recorte, facil });
       if (!vistas.current.has(p.id)) {
         vistas.current.add(p.id);
         return p;
@@ -881,7 +895,7 @@ export function Treino() {
     }
     // no modo infinito o acervo acaba: as já vistas voltam ao sorteio
     vistas.current = new Set();
-    return sortearPergunta({ categorias: cats });
+    return sortearPergunta({ categorias: cats, recorte, facil });
   };
 
   // os tipos do modo automático que têm perguntas, na ordem do modo
@@ -899,7 +913,7 @@ export function Treino() {
     if (estadoAuto) {
       const q = proximaDoAutomatico(estadoAuto);
       setQuestaoAuto(q);
-      setPergunta(proximaPergunta([q.categoria]));
+      setPergunta(proximaPergunta([q.categoria], q.facil));
       setNivelDaQuestao(q.nivel);
     } else {
       setPergunta(proximaPergunta());
@@ -1028,6 +1042,10 @@ export function Treino() {
       gravarAuto(estado);
       setAvanco(a);
       estadoAuto = estado;
+    } else {
+      setAvanco(null);
+      // fora do modo automático, o degrau do Fácil anda sozinho, sem aviso na tela
+      if (n === 1 && pergunta.formato === "tese" && pergunta.noFacil) anotarNoDegrau(pergunta.categorias[0]!, c.acertou);
     }
     // no modo infinito, o recorde vai sendo gravado a cada resposta: fechar a página no meio não o perde
     if (sessao.modo.tamanho === "infinito") guardarNosRecordes([...rodadas, rodada], r.estado.total, estadoAuto);
@@ -1172,19 +1190,34 @@ export function Treino() {
     const tiposDoAuto = tiposComPerguntas(tiposAuto);
     const ondeComeca = auto ? ajustarTipos(auto, tiposDoAuto) : null;
     const continua = automatico && !!ondeComeca && (ondeComeca.etapa > 0 || ondeComeca.nivel > 1);
+    const noRecorte = recorte ? tamanhoDoRecorte(recorte) : 0;
     return (
       <div className={styles.painel}>
+        {recorte && (
+          <section className={styles.recorte} aria-labelledby="recorte-titulo">
+            <span className={styles.eyebrow}>Treino dirigido</span>
+            <h2 id="recorte-titulo" className={styles.subtitulo}>
+              {nomeDoRecorte(recorte)}
+            </h2>
+            <p className={styles.regras}>
+              {noRecorte === Infinity ? "Só entram perguntas deste tipo." : `Só entram as ${noRecorte} perguntas daqui.`} Escolha o nível e comece.{" "}
+              <button type="button" className={styles.linkBotao} onClick={sairDoRecorte}>
+                Treinar todos os tipos
+              </button>
+            </p>
+          </section>
+        )}
         {automatico ? (
           <section className={styles.automatico} aria-labelledby="auto-titulo">
             <h2 id="auto-titulo" className={styles.subtitulo}>
               Modo automático
             </h2>
             <p className={styles.regras}>
-              O treino escolhe o tipo e o nível por você. Começa em Peça e fundamento, no Fácil; com 4 acertos nas últimas 5 questões, sobe para o
-              Médio e depois para o Difícil. Vencido o Difícil, passa ao próximo tipo: Por dentro da peça, Questões discursivas e Objetivas da 1ª fase.
-              Com 3 erros nas últimas 5, desce um nível (se a opção abaixo estiver ligada). No caminho, uma questão em cada 10 (no 2º tipo), 20 (no
-              3º) ou 30 (no 4º) recapitula um tipo já vencido, no Difícil. Depois do último tipo vem o modo final: todos se alternam, só no Difícil. O
-              modo continua de onde você parou.
+              O treino escolhe o tipo e o nível por você. Começa em Peça e fundamento, no Fácil; conforme você acerta, sobe para o Médio e depois para o
+              Difícil, e a tela diz quantos acertos faltam. Vencido o Difícil, passa ao próximo tipo: Por dentro da peça, Questões discursivas e
+              Objetivas da 1ª fase. Com 3 erros nas últimas 5, desce um nível (se a opção abaixo estiver ligada). No caminho, uma questão em cada 10 (no
+              2º tipo), 20 (no 3º) ou 30 (no 4º) recapitula um tipo já vencido, no Difícil. Depois do último tipo vem o modo final: todos se alternam, só
+              no Difícil. O modo continua de onde você parou.
             </p>
             <OpcaoDescer valor={descer} onChange={mudarDescer} />
             {ondeComeca && (ondeComeca.etapa > 0 || ondeComeca.nivel > 1) ? (
@@ -1202,17 +1235,19 @@ export function Treino() {
             <BotoesNivel valor={nivel} onChange={setNivel} recordes={fixo ? recordes : undefined} tamanho={fixo ?? undefined} />
           </>
         )}
-        <fieldset className={styles.tamanhos}>
-          <legend>Tipo e nível</legend>
-          <div role="group">
-            <button type="button" aria-pressed={!automatico} onClick={() => mudarAutomatico(false)}>
-              Eu escolho
-            </button>
-            <button type="button" aria-pressed={automatico} onClick={() => mudarAutomatico(true)} className={styles.infinito}>
-              <span aria-hidden>↗</span> Modo automático
-            </button>
-          </div>
-        </fieldset>
+        {!recorte && (
+          <fieldset className={styles.tamanhos}>
+            <legend>Tipo e nível</legend>
+            <div role="group">
+              <button type="button" aria-pressed={!automatico} onClick={() => mudarAutomatico(false)}>
+                Eu escolho
+              </button>
+              <button type="button" aria-pressed={automatico} onClick={() => mudarAutomatico(true)} className={styles.infinito}>
+                <span aria-hidden>↗</span> Modo automático
+              </button>
+            </div>
+          </fieldset>
+        )}
         <fieldset className={styles.tamanhos}>
           <legend>Quantas questões</legend>
           <div role="group">
@@ -1228,7 +1263,11 @@ export function Treino() {
           {infinito && (
             <p className={styles.regras}>
               Uma questão atrás da outra, até você encerrar.{" "}
-              {automatico ? "O modo automático segue subindo o tipo e o nível." : "Entre uma questão e outra, dá para trocar o nível e os tipos de pergunta."}
+              {automatico
+                ? "O modo automático segue subindo o tipo e o nível."
+                : recorte
+                  ? "Entre uma questão e outra, dá para trocar o nível."
+                  : "Entre uma questão e outra, dá para trocar o nível e os tipos de pergunta."}
             </p>
           )}
         </fieldset>
@@ -1240,13 +1279,13 @@ export function Treino() {
           {fixo
             ? automatico
               ? `São ${fixo} questões do modo automático, e no fim você revê cada uma; o próximo treino continua de onde este parar.`
-              : `São ${fixo} questões sorteadas entre os tipos marcados abaixo, e no fim você revê cada uma.`
+              : `São ${fixo} questões sorteadas ${recorte ? "só daqui" : "entre os tipos marcados abaixo"}, e no fim você revê cada uma.`
             : "No fim você revê cada questão."}{" "}
           Cada acerto
           seguido enche uma bolinha: 10 seguidos fazem um strike. Depois de 3 strikes sem errar, o próximo pede 15; depois de 6, 20; de 12, 25; e
           de 24, 30. O erro apaga as bolinhas.
         </p>
-        {automatico ? (
+        {recorte ? null : automatico ? (
           <SeletorCategorias valor={tiposAuto} onChange={mudarTiposAuto} legenda="Tipos no modo automático (na ordem)" />
         ) : (
           <SeletorCategorias valor={categorias} onChange={mudarCategorias} />
@@ -1257,9 +1296,11 @@ export function Treino() {
         <button type="button" className={`btn btn-gold ${styles.comecar}`} onClick={continua ? continuarNoFoco : comecarDoToque}>
           {automatico
             ? `${continua ? "Continuar o modo automático" : "Começar o modo automático"}${fixo ? ` · ${fixo} questões` : ""}`
-            : infinito
-              ? "Começar o modo infinito"
-              : "Começar treino"}
+            : recorte
+              ? "Começar o treino dirigido"
+              : infinito
+                ? "Começar o modo infinito"
+                : "Começar treino"}
         </button>
         {/* logo abaixo do botão: o recorde do modo escolhido, com a página final dele */}
         <SeuRecorde recordes={recordes} chave={chaveDoModo({ automatico, tamanho, nivel })} />
@@ -1286,7 +1327,7 @@ export function Treino() {
         ? { tipo: "alternativas", textos: [], pecas: pergunta.formato === "peca" }
         : pergunta.formato === "peca"
           ? { tipo: "peca", peca: "", fundamento: "" }
-          : { tipo: "tese", comArtigo: nivelDaQuestao === 3, tese: "", artigo: "" };
+          : contextoDaTese(pedeDaTese(pergunta, nivelDaQuestao));
     return (
       <>
         <PerguntaCorpo
@@ -1319,7 +1360,7 @@ export function Treino() {
                 ) : (
                   <p className={styles.eyebrow}>
                     {infinito ? `Questão ${n}` : `Questão ${n} de ${tamanho}`}
-                    {automatico ? " · modo automático" : infinito ? " · modo infinito" : ""} · nível {NOME_NIVEL[nivelDaQuestao]}
+                    {automatico ? " · modo automático" : recorte ? ` · ${nomeDoRecorte(recorte)}` : infinito ? " · modo infinito" : ""} · nível {NOME_NIVEL[nivelDaQuestao]}
                   </p>
                 )}
                 {/* no celular, o copiar e o modo foco vão para a linha do modo automático (treino.module.css) */}
@@ -1358,10 +1399,10 @@ export function Treino() {
               </div>
               {foco && automatico && auto && questaoAuto && !questaoAuto.recapitulacao && !questaoAuto.final && (
                 <BarrasDoNivel
-                  feitos={ACERTOS_PARA_SUBIR - faltamParaSubir(auto)}
-                  total={ACERTOS_PARA_SUBIR}
+                  feitos={acertosDoNivel(auto) - faltamParaSubir(auto)}
+                  total={acertosDoNivel(auto)}
                   nivel={auto.nivel}
-                  rotulo={`${NOME_NIVEL[auto.nivel]}: ${ACERTOS_PARA_SUBIR - faltamParaSubir(auto)} de ${ACERTOS_PARA_SUBIR} acertos para subir (${faltamParaSubir(auto) === 1 ? "falta 1" : `faltam ${faltamParaSubir(auto)}`})`}
+                  rotulo={`${NOME_NIVEL[auto.nivel]}: ${acertosDoNivel(auto) - faltamParaSubir(auto)} de ${acertosDoNivel(auto)} acertos para subir (${faltamParaSubir(auto) === 1 ? "falta 1" : `faltam ${faltamParaSubir(auto)}`})`}
                 />
               )}
               {!foco && automatico && auto && questaoAuto && (
@@ -1380,8 +1421,8 @@ export function Treino() {
                       <strong>{nomeCategoria(questaoAuto.categoria)}</strong> ·{" "}
                       {respondida
                         ? ondeEsta(auto)
-                        : `${faltamParaSubir(auto) === 1 ? "1 acerto sobe" : `${faltamParaSubir(auto)} acertos seguidos sobem`} ${auto.nivel < 3 ? `para o ${NOME_NIVEL[(auto.nivel + 1) as Nivel]}` : auto.etapa + 1 < auto.tipos.length ? `para ${nomeCategoria(auto.tipos[auto.etapa + 1]!)}` : "para o modo final"}`}
-                      {!respondida && descer && auto.nivel > 1 && ` · ${faltamParaDescer(auto) === 1 ? "1 erro desce" : `${faltamParaDescer(auto)} erros descem`} para o ${NOME_NIVEL[(auto.nivel - 1) as Nivel]}`}
+                        : `${faltamParaSubir(auto) === 1 ? "1 acerto sobe" : `${faltamParaSubir(auto)} acertos seguidos sobem`} ${nivelVizinho(auto, 1) ? `para o ${NOME_NIVEL[nivelVizinho(auto, 1)!]}` : auto.etapa + 1 < auto.tipos.length ? `para ${nomeCategoria(auto.tipos[auto.etapa + 1]!)}` : "para o modo final"}`}
+                      {!respondida && descer && nivelVizinho(auto, -1) && ` · ${faltamParaDescer(auto) === 1 ? "1 erro desce" : `${faltamParaDescer(auto)} erros descem`} para o ${NOME_NIVEL[nivelVizinho(auto, -1)!]}`}
                       {intervaloDaRecapitulacao(auto) > 0 && ` · recapitulação a cada ${intervaloDaRecapitulacao(auto)}`}
                     </>
                   )}
@@ -1412,7 +1453,7 @@ export function Treino() {
         )}
         {revoada && <RevoadaStrike key={revoada.id} acertos={revoada.acertos} n={revoada.n} fez={revoada.fez} />}
         {/* aparece por instantes, por cima da página, e some sozinho: não empurra a questão */}
-        {automatico && avanco && (
+        {avanco && (
           <p className={styles.avanco} data-desceu={avanco.tipo === "desceu" ? "1" : undefined} role="status" style={{ "--duracao": `${DURACAO_AVANCO}ms` } as CSSProperties}>
             {textoDoAvanco(avanco)}
           </p>
@@ -1434,12 +1475,12 @@ export function Treino() {
         {infinito && !automatico && (
           <section className={styles.ajustes} aria-label="Ajustes do modo infinito">
             <button type="button" className={styles.linkBotao} aria-expanded={ajustes} onClick={() => setAjustes((a) => !a)}>
-              {ajustes ? "Fechar ajustes" : `Trocar nível ou tipos de pergunta (agora: ${NOME_NIVEL[nivel]}, ${categorias.length} ${categorias.length === 1 ? "tipo" : "tipos"})`}
+              {ajustes ? "Fechar ajustes" : recorte ? `Trocar o nível (agora: ${NOME_NIVEL[nivel]})` : `Trocar nível ou tipos de pergunta (agora: ${NOME_NIVEL[nivel]}, ${categorias.length} ${categorias.length === 1 ? "tipo" : "tipos"})`}
             </button>
             {ajustes && (
               <div className={styles.ajustesCorpo}>
                 <BotoesNivel valor={nivel} onChange={setNivel} compacto />
-                <SeletorCategorias valor={categorias} onChange={mudarCategorias} />
+                {!recorte && <SeletorCategorias valor={categorias} onChange={mudarCategorias} />}
                 <p className={styles.regras}>{respondida ? "Vale a partir da próxima questão." : "Vale a partir da próxima questão; esta continua como está."}</p>
               </div>
             )}

@@ -14,7 +14,8 @@ backend; as preferências e o histórico do aluno ficam no `localStorage`.
   mosaico, o ranking, o palpite da peça do próximo exame (só uma estimativa, testada nos exames
   passados), as teses e os artigos das tabelas de pontos (com a prévia do texto), a busca nos
   enunciados e gabaritos, a linha do tempo da unificação e o desempenho do aluno nos simulados, no
-  treino e nos jogos, com o calendário de estudo e o sorteio de simulado. O link do cabeçalho mostra
+  treino e nos jogos, com o diagnóstico de onde ele mais erra (partes da peça, motivos e assuntos, com o
+  treino só daquilo), a semana, os recordes e badges, o calendário de estudo e o sorteio de simulado. O link do cabeçalho mostra
   um resumo do desempenho com o mouse por cima.
 - **Jogos** (`/jogos`): plataforma de jogos com perguntas de 2ª fase em três níveis. O primeiro
   jogo é o Flap Suitcase, com 7 estilos e 10 poderes.

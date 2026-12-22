@@ -318,5 +318,23 @@
   "novos": [],
   "sumiram": [],
   "textoSolto": 0
+ },
+ "lei-7960": {
+  "blocos": 44,
+  "porTipo": {
+   "rubrica": 1,
+   "estrutura": 1,
+   "texto": 6,
+   "artigo": 7,
+   "inciso": 3,
+   "alinea": 16,
+   "paragrafo": 10
+  },
+  "anotacoesNaoReconhecidas": [],
+  "semDispositivo": 0,
+  "artigos": 7,
+  "novos": [],
+  "sumiram": [],
+  "textoSolto": 0
  }
 }

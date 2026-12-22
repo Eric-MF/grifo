@@ -369,21 +369,29 @@ export function formatarCitacao(c: Citacao, leis?: Leis): string {
   if (c.tipo === "sumula") {
     return `Súmula${c.vinculante ? " Vinculante" : ""} ${c.n}${c.tribunal && !c.vinculante ? ` do ${c.tribunal.toUpperCase()}` : ""}`;
   }
-  const parts = [`Art. ${c.art.toUpperCase()}`];
+  const parts = [`Art. ${ordinal(c.art)}`];
   if (c.caput) parts.push("caput");
   for (const p of c.pars) parts.push(p === "unico" ? "parágrafo único" : paragrafo(p));
   for (const i of c.incs) parts.push(`inciso ${toRoman(Number(i))}`);
   for (const a of c.als) parts.push(`alínea ${a}`);
   const nome = c.diploma
-    ? (leis?.diplomas[c.diploma]?.nome.split(" (")[0] ?? c.diploma.replace(/^lei-(\d+)$/, "Lei $1").toUpperCase())
+    ? (leis?.diplomas[c.diploma]?.nome.split(" (")[0] ?? siglaDoDiploma(c.diploma))
     : "";
   return parts.join(", ") + (nome ? ` — ${nome}` : "");
 }
 
-/** "2" → "§ 2º", "2-a" → "§ 2º-A", "10" → "§ 10": ordinal até o nono, cardinal do décimo em diante (LC 95/1998, art. 10). */
-function paragrafo(p: string): string {
-  const [, n, letra] = p.match(/^(\d+)(?:-([a-z]))?$/) ?? [, p];
-  return `§ ${n}${Number(n) <= 9 ? "º" : ""}${letra ? `-${letra.toUpperCase()}` : ""}`;
+/** "2" → "2º", "2-a" → "2º-A", "10" → "10": ordinal até o nono, cardinal do décimo em diante (LC 95/1998, art. 10). */
+function ordinal(p: string): string {
+  const m = p.match(/^(\d+)(?:-([a-z]+))?$/i);
+  if (!m) return p.toUpperCase();
+  return `${m[1]}${Number(m[1]) <= 9 ? "º" : ""}${m[2] ? `-${m[2].toUpperCase()}` : ""}`;
+}
+const paragrafo = (p: string) => `§ ${ordinal(p)}`;
+
+/** O nome da lei que não está no acervo: "lei-10522" → "Lei 10.522"; as siglas, em maiúsculas. */
+function siglaDoDiploma(id: string): string {
+  const n = /^lei-(\d+)$/.exec(id)?.[1];
+  return n ? `Lei ${Number(n).toLocaleString("pt-BR")}` : id.toUpperCase();
 }
 
 export function toRoman(n: number): string {

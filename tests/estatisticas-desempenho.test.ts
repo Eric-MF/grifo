@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ResultadoExame } from "../src/lib/correcao/grader";
-import { calendario, melhoresPorExame, resumirTentativa, resumoSimulados, resumoTreino, secaoDoItem, sugerirSimulado, type ResumoTentativa } from "../src/lib/estatisticas/desempenho";
+import { calendario, melhoresPorExame, resumirTentativa, resumoSimulados, resumoTreino, sugerirSimulado, type ResumoTentativa } from "../src/lib/estatisticas/desempenho";
 import type { ExameEstat } from "../src/lib/estatisticas/tipos";
 import type { Atividade } from "../src/lib/atividade";
 import type { Evento } from "../src/lib/erros";
@@ -63,30 +63,6 @@ const resumo = (criadaEm: number, total: number, exameId = "45"): ResumoTentativ
   exameId,
 });
 
-describe("secaoDoItem", () => {
-  it("usa a seção da tabela quando há", () => {
-    expect(secaoDoItem("Endereçamento", "")).toBe("enderecamento");
-    expect(secaoDoItem("Petição de interposição", "")).toBe("enderecamento");
-    expect(secaoDoItem("Preliminares", "")).toBe("preliminares");
-    expect(secaoDoItem("MÉRITO", "")).toBe("merito");
-    expect(secaoDoItem("Razões de apelação", "")).toBe("merito");
-    expect(secaoDoItem("Pedidos:", "")).toBe("pedidos");
-    expect(secaoDoItem("Prazo e Fechamento", "")).toBe("fechamento");
-    expect(secaoDoItem("Tempestividade", "")).toBe("fechamento");
-  });
-
-  it("sem seção, usa a descrição do item", () => {
-    expect(secaoDoItem(undefined, "Memoriais endereçados ao Juiz do Tribunal do Júri (0,30).")).toBe("enderecamento");
-    expect(secaoDoItem(undefined, "Data: 19/7/2010 (0,40).")).toBe("fechamento");
-    expect(secaoDoItem(undefined, "Impronúncia por falta de comprovação da materialidade")).toBe("merito");
-    expect(secaoDoItem(undefined, "Pedido de absolvição (0,50)")).toBe("pedidos");
-  });
-
-  it("seção com o nome da peça inteira cai na descrição", () => {
-    expect(secaoDoItem("RESPOSTA À ACUSAÇÃO", "Endereçamento ao Juízo da Vara Criminal")).toBe("enderecamento");
-  });
-});
-
 describe("resumirTentativa", () => {
   const r = resumirTentativa(tentativa(1000, 7));
 
@@ -98,11 +74,6 @@ describe("resumirTentativa", () => {
     ]);
     expect(r.quando).toBe(1000);
     expect(r.aprovado).toBe(true);
-  });
-
-  it("separa os itens da peça por seção", () => {
-    expect(r.secoes.enderecamento).toEqual({ o: 1, v: 1 });
-    expect(r.secoes.merito).toEqual({ o: 3, v: 4 });
     expect(r.pecaInadequada).toBe(false);
   });
 
@@ -112,7 +83,6 @@ describe("resumirTentativa", () => {
     const z = resumirTentativa({ ...t, resultado: { ...t.resultado, partes } });
     expect(z.pecaInadequada).toBe(true);
     expect(z.peca).toEqual({ o: 4, v: 5 });
-    expect(z.secoes.merito).toEqual({ o: 3, v: 4 });
   });
 });
 

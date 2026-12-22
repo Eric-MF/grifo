@@ -41,7 +41,7 @@ await vista.getByRole("button", { name: "Palpite do próximo" }).click();
 checar(/%/.test(await vista.locator("ol > li").first().innerText()), "o critério do palpite não mostra a chance");
 await p.reload({ waitUntil: "networkidle" });
 await p.getByRole("button", { name: "Ver os 14 exames ↓" }).waitFor();
-await p.waitForTimeout(500);
+await vista.locator("button[aria-pressed=true]", { hasText: /^Mosaico$/ }).waitFor({ timeout: 8000 }).catch(() => {});
 checar((await vista.getByRole("button", { name: "Mosaico", exact: true }).getAttribute("aria-pressed")) === "true", "a escolha do formato não ficou salva");
 await vista.getByRole("button", { name: "Pirâmide", exact: true }).click();
 await vista.getByRole("button", { name: "Mais cobradas" }).click();
@@ -143,9 +143,12 @@ checar(/593/.test(await ficha.innerText()) && /5 dias/.test(await ficha.innerTex
 await ficha.locator("a[data-lei]").first().click();
 await previa.waitFor({ timeout: 10_000 }).catch(() => {});
 checar(await previa.isVisible(), "o fundamento da ficha não abriu a prévia do artigo");
+// no ritmo de uma pessoa: com dois Esc em menos de uns 100 ms, o navegador às vezes ignora o segundo
+await p.waitForTimeout(600);
 await p.keyboard.press("Escape");
 await previa.waitFor({ state: "hidden", timeout: 2000 }).catch(() => {});
 checar(!(await previa.isVisible()) && (await ficha.isVisible()), "o 1º Esc não fechou só a prévia");
+await p.waitForTimeout(600);
 await p.keyboard.press("Escape");
 await ficha.waitFor({ state: "hidden", timeout: 2000 }).catch(() => {});
 checar(!(await ficha.isVisible()), "Esc não fechou a ficha");
@@ -286,7 +289,7 @@ await q.goto(`${BASE}/estatisticas/#desempenho`, { waitUntil: "networkidle" });
 const painel = q.getByRole("tabpanel", { name: "Meu desempenho" });
 await painel.locator("svg circle").first().waitFor({ timeout: 10_000 }).catch(() => {});
 const texto = await painel.innerText();
-checar(/Simulados\s*2/i.test(texto), "o desempenho não conta os 2 simulados");
+checar(/2 simulados, 1 com aprovação/i.test(texto), "o desempenho não conta os 2 simulados");
 checar(/80%/.test(texto), "a taxa de acerto do treino (8 de 10) não é 80%");
 checar((await painel.locator("svg circle").count()) >= 2, "o gráfico das notas não tem os pontos");
 checar((await painel.getByRole("link", { name: /^45º Exame \(XLV Exame\), \d{4}: sua melhor nota, 7,50/ }).count()) === 1, "o mapa não mostra a nota do XLV");
@@ -315,12 +318,60 @@ const sorteadoTexto = await painel.locator("[class*=sorteado]").innerText().catc
 checar(/Exame/.test(sorteadoTexto) && !/já fez/.test(sorteadoTexto), `o sorteio não trouxe um exame por fazer: "${sorteadoTexto}"`);
 checar((await painel.locator("[class*=tile][data-alvo]").count()) === 1, "o exame sorteado não ficou marcado no mapa");
 const ordemSecoes = await painel.locator("section h2").allInnerTexts();
-checar(ordemSecoes.indexOf("Calendário de estudo") < ordemSecoes.indexOf("Onde você ganha e perde pontos"), "o calendário não veio antes de \"Onde você ganha e perde pontos\"");
+checar(/^(Você|No treino|Por onde|Ainda é cedo)/.test(ordemSecoes[0] ?? ""), `o diagnóstico não abre a aba: "${ordemSecoes[0]}"`);
+checar(
+  JSON.stringify(ordemSecoes.slice(1, 4)) === JSON.stringify(["Sua semana", "A sua peça, do começo ao fim", "Recordes e badges"]),
+  `depois do diagnóstico deviam vir a semana, o percurso da peça e os badges: ${ordemSecoes.slice(1, 4).join(" / ")}`,
+);
+// "E se você…": cada motivo ligado sobe a nota do anel, e desligado, ela volta à média
+const anel = painel.locator("section[aria-labelledby=t-diagnostico]");
+const notaDoAnel = async () => Number((await anel.locator("[class*=anelTexto] strong").innerText()).replace(",", "."));
+const media = await notaDoAnel();
+const motivo = anel.getByRole("group", { name: "E se você…" }).getByRole("button").first();
+const ganho = Number((await motivo.locator("b").innerText()).replace("+", "").replace(",", "."));
+await motivo.click();
+checar(ganho > 0 && Math.abs((await notaDoAnel()) - Math.min(10, media + ganho)) < 0.011, `ligar o motivo não somou os pontos dele: ${media} + ${ganho} deu ${await notaDoAnel()}`);
+checar((await anel.innerText()).includes("hoje:"), "com um motivo ligado, o anel não diz a média de hoje");
+await motivo.click();
+checar((await notaDoAnel()) === media, "desligar o motivo não voltou à média");
+// a semana: sete dias, o de hoje com as 10 respostas; a seta leva à anterior
+const semana = painel.locator("section[aria-labelledby=t-semana]");
+checar((await semana.locator("ol > li").count()) === 7, "a semana não tem 7 dias");
+checar(/10 respostas, 80% certas/.test(await semana.innerText()), "a semana não mostra as respostas de hoje");
+await semana.getByRole("button", { name: "Semana anterior" }).click();
+checar((await semana.locator("li[aria-current=date]").count()) === 0 && (await semana.getByRole("button", { name: "Semana seguinte" }).isEnabled()), "a seta não levou à semana anterior");
+// o percurso: tocar numa parte abre as contas dela
+const percurso = painel.locator("section[aria-labelledby=t-partes]");
+await percurso.getByRole("button", { name: /Endereçamento/ }).click();
+checar((await percurso.locator("#parte-aberta h3").innerText()) === "Endereçamento", "tocar no Endereçamento não abriu a parte dele");
+checar(/2 inteiros/.test(await percurso.locator("#parte-aberta").innerText()), "o Endereçamento não mostra os 2 itens inteiros");
+// os badges: os 2 exames dão o bronze da Prova completa, com a escada dos cinco níveis; o filtro tira os por conquistar
+const badges = painel.locator("section[aria-labelledby=t-recordes]");
+const completa = badges.getByRole("button", { name: /Prova completa/ });
+checar(/Bronze/.test(await completa.innerText()) && /2 de 5 exames/.test(await completa.innerText()), `a Prova completa não está no bronze: "${await completa.innerText()}"`);
+await completa.click();
+checar((await badges.locator("[class*=escada] ol > li").count()) === 5, "o badge aberto não mostra os cinco níveis");
+await completa.click();
+await badges.getByRole("button", { name: "Conquistados", exact: true }).click();
+checar((await badges.getByText("Por conquistar").count()) === 0 && (await badges.getByRole("button", { name: /Prova completa/ }).count()) === 1, "o filtro Conquistados mostrou badge por conquistar");
+checar((await q.evaluate(() => JSON.parse(localStorage.getItem("grifo:badges") ?? "{}")["prova-completa"]?.length)) === 1, "o nível do badge não ficou guardado");
+checar(/acerta 100% dos endereçamentos/.test(texto.replace(/\s+/g, " ")), "o diagnóstico não diz o que a pessoa acerta");
 const larga = await q.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 checar(larga <= 0, `no celular, a página rola para o lado (${larga} px)`);
 await q.getByRole("tab", { name: "Exames anteriores" }).click();
 checar((await q.locator("#exame-45").getByRole("link", { name: /7,50/ }).count()) === 1, "a lista de exames não mostra a nota do XLV");
 await ctx2.close();
+
+// ---------- 2a. Do diagnóstico ao treino só da parte fraca (a prioridade pede 3 itens da mesma parte) ----------
+const ctx5 = await b.newContext({ viewport: { width: 390, height: 844 } });
+await ctx5.addInitScript((ts) => localStorage.setItem("grifo:tentativas", JSON.stringify(ts)), [tentativa("c", "43", 1, 2, 1), tentativa("b", "45", 5, 2, 1), tentativa("a", "44", 10, 2, 0.5)]);
+const d = await ctx5.newPage();
+d.on("pageerror", (e) => erros.push(e.message));
+await d.goto(`${BASE}/estatisticas/#desempenho`, { waitUntil: "networkidle" });
+await d.getByRole("link", { name: /^Treinar só as teses principais/ }).first().click({ timeout: 15_000 }).catch(() => {});
+const dirigido = await d.getByText("Treino dirigido", { exact: true }).waitFor({ timeout: 30_000 }).then(() => true, () => false);
+checar(dirigido && /parte=principal/.test(d.url()), `o botão do diagnóstico não abriu o treino dirigido: ${d.url()}`);
+await ctx5.close();
 
 // ---------- 2b. O resumo do desempenho no link "Estatísticas" do cabeçalho ----------
 const ctx4 = await b.newContext({ viewport: { width: 1280, height: 900 } });
@@ -365,4 +416,4 @@ if (falhas.length) {
   console.error(falhas.map((f) => `✗ ${f}`).join("\n"));
   process.exit(1);
 }
-console.log("estatisticas: filtros, formatos das peças (pizza), palpite e o teste dele, dicas, prévia dos artigos, teses, ficha, sequência sem rolagem, peças escondidas, busca nos textos (exames por peça, visualizador com setas), abas, linha do tempo, calendário, desempenho (sugestão, sorteio), resumo do cabeçalho e links conferidos");
+console.log("estatisticas: filtros, formatos das peças (pizza), palpite e o teste dele, dicas, prévia dos artigos, teses, ficha, sequência sem rolagem, peças escondidas, busca nos textos (exames por peça, visualizador com setas), abas, linha do tempo, calendário, desempenho (E se você, semana, percurso, badges, sugestão, sorteio), resumo do cabeçalho e links conferidos");

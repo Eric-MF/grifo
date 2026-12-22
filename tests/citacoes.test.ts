@@ -28,7 +28,7 @@ describe("extrairCitacoes", () => {
     expect(atende("art. 157, § 2º-A, I, CP", "art. 157, § 2-A, I, do CP")).toBe(true);
     expect(atende("art. 157, § 2º-A, I, CP", "art. 157, I, do CP")).toBe(false);
     expect(formatarCitacao(parseDispositivo("art. 157, § 2º-A, I, CP", ctx.lex)!, leis)).toBe("Art. 157, § 2º-A, inciso I — Código Penal");
-    expect(formatarCitacao(parseDispositivo("art. 4, § 16, III, Lei 12.850", ctx.lex)!)).toMatch(/^Art\. 4, § 16, inciso III — /);
+    expect(formatarCitacao(parseDispositivo("art. 4, § 16, III, Lei 12.850", ctx.lex)!)).toMatch(/^Art\. 4º, § 16, inciso III — /);
   });
   it("parágrafo, inciso ou alínea antes do artigo", () => {
     expect(cits("nos termos do § 1º do art. 28 do CP")).toMatchObject([{ art: "28", pars: ["1"], diploma: "cp" }]);
@@ -80,6 +80,6 @@ describe("citacaoAtende", () => {
     expect(atende("art. 158 CPP", "art. 158, caput, do CPP")).toBe(true);
   });
   it("formata para leitura", () => {
-    expect(formatarCitacao(parseDispositivo("art. 5º, LXV, CF", ctx.lex)!, leis)).toBe("Art. 5, inciso LXV — Constituição Federal");
+    expect(formatarCitacao(parseDispositivo("art. 5º, LXV, CF", ctx.lex)!, leis)).toBe("Art. 5º, inciso LXV — Constituição Federal");
   });
 });

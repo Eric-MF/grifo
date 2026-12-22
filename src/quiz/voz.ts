@@ -4,6 +4,7 @@
 // da correção, "próxima" segue. Puro: quem usa passa o reconhecedor de peças (previaDaPeca, em verificar.ts).
 import { dobrar } from "@/lib/leis/grifos";
 import { numeroDePalavras } from "@/lib/fala/extenso";
+import type { PedeTese } from "./types";
 
 export type CampoVoz = "peca" | "fundamento" | "tese" | "artigo";
 
@@ -11,8 +12,17 @@ export type CampoVoz = "peca" | "fundamento" | "tese" | "artigo";
 export type ContextoVoz =
   | { tipo: "alternativas"; textos: string[]; /** as alternativas são nomes de peça: o nome falado escolhe */ pecas?: boolean }
   | { tipo: "peca"; peca: string; fundamento: string }
-  | { tipo: "tese"; /** no difícil, também o artigo */ comArtigo: boolean; tese: string; artigo: string }
+  | { tipo: "tese"; /** no difícil, também o artigo */ comArtigo: boolean; /** no médio que pede o artigo: só ele */ soArtigo?: boolean; tese: string; artigo: string }
   | { tipo: "respondida" };
+
+/** O contexto da questão de tese pelo que ela pede (pedeDaTese, em verificar.ts), com o que os campos já têm. */
+export const contextoDaTese = (pede: PedeTese, tese = "", artigo = ""): ContextoVoz => ({
+  tipo: "tese",
+  comArtigo: pede !== "tese",
+  ...(pede === "artigo" ? { soArtigo: true } : {}),
+  tese,
+  artigo,
+});
 
 export type AcaoVoz =
   | { tipo: "alternativa"; indice: number }
@@ -218,7 +228,7 @@ function interpretarFrase(fala: string, ctx: ContextoVoz, rec: Required<Reconhec
     const resto = texto.slice(prefixo[0].length).trim();
     if (!resto) return null;
     if ((campoDito === "peca" || campoDito === "fundamento") && ctx.tipo !== "peca") return null;
-    if ((campoDito === "tese" || campoDito === "artigo") && (ctx.tipo !== "tese" || (campoDito === "artigo" && !ctx.comArtigo))) return null;
+    if ((campoDito === "tese" || campoDito === "artigo") && (ctx.tipo !== "tese" || (campoDito === "artigo" ? !ctx.comArtigo : ctx.soArtigo))) return null;
     // "fundamento …" e "o artigo …": tudo é o artigo; "peça …" e "tese …" seguem abaixo, cortadas no artigo dito junto
     if (campoDito === "fundamento" || campoDito === "artigo") {
       const citado = rec.artigo(numerosEmAlgarismos(resto));
@@ -245,7 +255,7 @@ function interpretarFrase(fala: string, ctx: ContextoVoz, rec: Required<Reconhec
   } else {
     const citado = artigo ? rec.artigo(artigo) : null;
     if (citado) campos.artigo = citado;
-    if (temPalavra(antes)) campos.tese = antes;
+    if (!ctx.soArtigo && temPalavra(antes)) campos.tese = antes;
   }
   if (!Object.keys(campos).length) return enviar ? { tipo: "enviar" } : null;
   return { tipo: "preencher", campos, enviar };
@@ -273,6 +283,7 @@ export function dicaDaVoz(ctx: ContextoVoz): string {
   if (ctx.tipo === "respondida") return "Diga “próxima” para seguir.";
   if (ctx.tipo === "alternativas") return ctx.pecas ? "Diga a letra (“letra B”) ou o nome da peça." : "Diga a letra (“letra B”) ou o começo da alternativa.";
   if (ctx.tipo === "peca") return "Diga a peça e o artigo (“apelação, artigo 593, III, d, do CPP”) e depois “responder”.";
+  if (ctx.soArtigo) return "Diga o artigo e a lei (“artigo 155 do CP”) e depois “responder”.";
   return ctx.comArtigo ? "Diga o ponto central e o artigo, e depois “responder”." : "Diga o ponto central e depois “responder”.";
 }
 

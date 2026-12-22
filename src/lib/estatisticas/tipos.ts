@@ -129,6 +129,20 @@ export interface TeseInfo {
   busca?: string;
 }
 
+/** Um assunto do diagnóstico, com o número de exames da FGV em que ele apareceu na tabela de pontos. */
+export interface AssuntoInfo extends TeseInfo {
+  caiu: number;
+}
+
+/** O que o diagnóstico de "Meu desempenho" precisa do conteúdo, em textos curtos (vai no HTML da página). */
+export interface DadosDiagnostico {
+  /** os componentes que cobram só o artigo, por exame: "peca:3:b q1:2:b" */
+  artigos: Record<string, string>;
+  /** as perguntas de tese do treino: "subsidiarias:regime,atenuantes" (a parte da peça vem vazia nas discursivas) */
+  perguntas: Record<string, string>;
+  assuntos: AssuntoInfo[];
+}
+
 export interface MarcoLinha {
   quando: string;
   /** o lugar no eixo do tempo, em anos; com `ate`, o intervalo */
@@ -156,4 +170,5 @@ export interface DadosEstatisticas {
   teses: TeseInfo[];
   linha: MarcoLinha[];
   leis: LeiEstat[];
+  diagnostico: DadosDiagnostico;
 }

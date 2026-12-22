@@ -7,6 +7,7 @@ import historicoJson from "./generated/historico.json";
 import indiceLeitor from "./generated/leis-indice.json";
 import leisJson from "./generated/leis.json";
 import pecasJson from "./generated/pecas.json";
+import perguntasItens from "./generated/perguntas-itens.json";
 import sumulasNumeros from "./generated/sumulas-numeros.json";
 import { carregarLei, leisDoLeitor } from "./leis";
 import { carregarExame, listarExames, type ExameResumo } from "./load";
@@ -14,8 +15,9 @@ import type { Historico, Leis, PecasCatalogo } from "./schema";
 import { buildLexico, parseDispositivo, toRoman } from "@/lib/correcao/citacoes";
 import { GRUPOS_LEIS } from "@/lib/leis/leitura";
 import { dispositivosDoSufixo } from "@/lib/leis/prefixo";
-import { infoTeses, tesesNoTexto } from "@/lib/estatisticas/teses";
-import type { ArtigoEstat, DadosEstatisticas, Era, ExameEstat, MarcoLinha, OrigemArtigo, PecaInfo, PreviaArtigo } from "@/lib/estatisticas/tipos";
+import { temaDoItem } from "@/lib/estatisticas/temas";
+import { ASSUNTOS, assuntosNoTexto, infoTeses, tesesNoTexto } from "@/lib/estatisticas/teses";
+import type { ArtigoEstat, DadosDiagnostico, DadosEstatisticas, Era, ExameEstat, MarcoLinha, OrigemArtigo, PecaInfo, PreviaArtigo } from "@/lib/estatisticas/tipos";
 
 const leis = leisJson as Leis;
 const pecas = pecasJson as PecasCatalogo;
@@ -273,6 +275,30 @@ function linhaDoTempo(exames: ExameEstat[]): MarcoLinha[] {
   });
 }
 
+/** O que o diagnóstico cruza com as correções e respostas guardadas no navegador (src/lib/estatisticas/diagnostico.ts). */
+function dadosDoDiagnostico(exames: ExameEstat[]): DadosDiagnostico {
+  const artigos: Record<string, string> = {};
+  const caiu = new Map<string, number>();
+  for (const e of exames.filter((x) => x.noSite)) {
+    const ex = carregarExame(e.id);
+    const grupo = pecas[ex.peca.tipo]?.grupo;
+    const daPeca = ex.peca.itens.filter((i) => ["preliminares", "principal", "subsidiarias"].includes(temaDoItem(i.secao, i.descricao, grupo)));
+    if (e.era === "fgv" && !e.variante)
+      for (const a of new Set([...daPeca, ...ex.questoes.flatMap((q) => q.itens)].flatMap((i) => assuntosNoTexto(i.descricao)))) caiu.set(a, (caiu.get(a) ?? 0) + 1);
+    const partes: [string, typeof ex.peca.itens][] = [["peca", ex.peca.itens], ...ex.questoes.map((q): [string, typeof q.itens] => [`q${q.n}`, q.itens])];
+    const chaves = partes.flatMap(([parte, itens]) =>
+      itens.flatMap((i) => i.componentes.filter((c) => c.dispositivo && !c.termos && !c.alternativas).map((c) => `${parte}:${i.n}:${c.id}`)),
+    );
+    if (chaves.length) artigos[e.id] = chaves.join(" ");
+  }
+  const perguntas = perguntasItens as unknown as { id: string; tema?: string; assuntos: string[] }[];
+  return {
+    artigos,
+    perguntas: Object.fromEntries(perguntas.map((p) => [p.id, `${p.tema ?? ""}:${p.assuntos.join(",")}`])),
+    assuntos: ASSUNTOS.map(({ id, nome, grupo, busca }) => ({ id, nome, grupo, ...(busca ? { busca } : {}), caiu: caiu.get(id) ?? 0 })),
+  };
+}
+
 export function dadosEstatisticas(): DadosEstatisticas {
   // os antigos (110º a 140º) vêm antes do I Exame Unificado; os do site, pela ordem do número e da reaplicação
   const exames = [...examesAntigos().sort((a, b) => a.numero - b.numero), ...examesDoSite()].map((e, ordem) => ({ ...e, ordem }));
@@ -285,5 +311,6 @@ export function dadosEstatisticas(): DadosEstatisticas {
     teses: infoTeses(),
     linha: linhaDoTempo(exames),
     leis: leisDoLeitor().map((l) => ({ id: l.id, nome: l.nome, unidades: l.unidades, cor: grupoDaLei(l.tipo) })),
+    diagnostico: dadosDoDiagnostico(exames),
   };
 }

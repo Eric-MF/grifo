@@ -4,7 +4,7 @@ import { contextoCorrecao } from "@/lib/correcao/cliente";
 import { avaliarItens, identificarPeca, pecasNoInicio } from "@/lib/correcao/grader";
 import { normalize } from "@/lib/correcao/normalize";
 import { alvosSemLei, referenciasDigitadas, type ReferenciaDigitada } from "@/lib/leis/busca";
-import type { Letra, Nivel, PerguntaObjetiva, PerguntaPeca, PerguntaTese } from "./types";
+import type { Letra, Nivel, PedeTese, PerguntaObjetiva, PerguntaPeca, PerguntaTese } from "./types";
 import { pecasAproximadas } from "./pecaAproximada";
 
 export interface CorrecaoPeca {
@@ -42,15 +42,12 @@ export interface Respondida {
   artigos: ArtigoCitado[];
 }
 
-/** No fácil, o que a questão pede: o artigo da tese dada ou a tese do artigo dado. */
-export type ModoFacil = "artigo" | "tese";
-
 export interface CorrecaoTese {
   formato: "tese";
   acertou: boolean;
-  /** o ponto central (null quando o nível não pede: o fácil de artigo) */
+  /** o ponto central (null quando a questão não pede: o fácil e o médio de artigo) */
   acertouTese: boolean | null;
-  /** o artigo (null quando o nível não pede: o médio e o fácil de tese) */
+  /** o artigo (null quando a questão não pede: o fácil e o médio de tese) */
   acertouArtigo: boolean | null;
   teseEsperada: string;
   /** o artigo esperado, legível */
@@ -189,7 +186,7 @@ export function corrigirResposta(p: PerguntaPeca, nivel: Nivel, entrada: { peca:
       const esp = parseDispositivo(spec, ctx.lex);
       if (!esp) return false;
       // Médio: só artigo + diploma. Difícil: também parágrafo, inciso e alínea.
-      const alvo = nivel === 2 && esp.tipo === "art" ? { ...esp, pars: [], incs: [], als: [], caput: false } : esp;
+      const alvo = nivel === 2 ? semSubdivisao(esp) : esp;
       return achadas.some((a) => citacaoAtende(alvo, a));
     });
   }
@@ -217,39 +214,36 @@ export function atendeTese(p: Pick<PerguntaTese, "tese" | "aceitos">, texto: str
   return !!r && r.obtido > 0;
 }
 
-/** O artigo digitado é um dos aceitos, com o parágrafo, o inciso e a alínea. */
-export function atendeArtigo(p: Pick<PerguntaTese, "artigos">, texto: string): boolean {
+/** Só o artigo e a lei, sem o parágrafo, o inciso e a alínea: o que o médio cobra. */
+const semSubdivisao = (c: Citacao): Citacao => (c.tipo === "art" ? { ...c, pars: [], incs: [], als: [], caput: false } : c);
+
+/** O artigo digitado é um dos aceitos, com o parágrafo, o inciso e a alínea; com `soArtigo`, bastam o artigo e a lei. */
+export function atendeArtigo(p: Pick<PerguntaTese, "artigos">, texto: string, soArtigo = false): boolean {
   const ctx = contextoCorrecao();
   const achadas = citacoesDoFundamento(texto);
   return p.artigos.some((spec) => {
     const esp = parseDispositivo(spec, ctx.lex);
-    return !!esp && achadas.some((a) => citacaoAtende(esp, a));
+    return !!esp && achadas.some((a) => citacaoAtende(soArtigo ? semSubdivisao(esp) : esp, a));
   });
 }
+
+/** O que a questão de tese pede para escrever no nível: no difícil, os dois; no médio, um só (`noMedio`, ou a tese). */
+export const pedeDaTese = (p: Pick<PerguntaTese, "noMedio">, nivel: Nivel): PedeTese => (nivel === 3 ? "ambos" : (p.noMedio ?? "tese"));
+
+/** A pergunta que dá a tese e pede o dispositivo (no fácil, entre alternativas; no médio, escrito). */
+export const comandoDoArtigo = (p: Pick<PerguntaTese, "tese">) => `Em que dispositivo se apoia esta tese: “${p.tese}”?`;
 
 /** O artigo, legível ("art. 65, III, d, do CP"). */
 export const artigoLegivel = (spec: string) => legivel(spec);
 
 /**
- * O artigo no meio de uma frase, com o artigo definido: "o art. 20, § 3º, do Código Penal", "a Súmula 545 do STJ",
- * "o art. 4, § 10-A, da Lei de Organizações Criminosas".
- */
-export function artigoNaFrase(spec: string): string {
-  const texto = legivel(spec);
-  if (/^S[úu]mula/.test(texto)) return `a ${texto}`;
-  const [ref, nome] = texto.split(" — ");
-  const de = nome ? `, ${/^(Lei|Constitui|Consolida)/.test(nome) ? "da" : "do"} ${nome}` : "";
-  return `o ${ref!.replace(/^Art\./, "art.")}${de}`;
-}
-
-/**
- * Fácil: a alternativa marcada (o artigo ou a tese). Médio: o ponto central digitado. Difícil: o ponto central e o
- * artigo, os dois certos.
+ * Fácil: a alternativa marcada (o artigo da tese dada). Médio: uma resposta só, o ponto central ou o artigo com a lei (ver
+ * pedeDaTese). Difícil: o ponto central e o artigo inteiro, os dois certos.
  */
 export function corrigirTese(
   p: PerguntaTese,
   nivel: Nivel,
-  entrada: { alternativa?: { modo: ModoFacil; texto: string; correta: boolean }; tese?: string; artigo?: string },
+  entrada: { alternativa?: { texto: string; correta: boolean }; tese?: string; artigo?: string },
 ): CorrecaoTese {
   const base = { formato: "tese" as const, teseEsperada: p.tese, artigoEsperado: legivel(p.artigos[0]!) };
   if (nivel === 1) {
@@ -258,22 +252,22 @@ export function corrigirTese(
     return {
       ...base,
       acertou: certa,
-      acertouTese: a?.modo === "tese" ? certa : null,
-      acertouArtigo: a?.modo === "artigo" ? certa : null,
+      acertouTese: null,
+      acertouArtigo: certa,
       respondida: { alternativa: a?.texto, artigos: [] },
     };
   }
+  const pede = pedeDaTese(p, nivel);
   const tese = (entrada.tese ?? "").trim();
-  const acertouTese = atendeTese(p, tese);
-  if (nivel === 2) return { ...base, acertou: acertouTese, acertouTese, acertouArtigo: null, respondida: { tese, artigos: [] } };
   const artigo = (entrada.artigo ?? "").trim();
-  const acertouArtigo = atendeArtigo(p, artigo);
+  const acertouTese = pede === "artigo" ? null : atendeTese(p, tese);
+  const acertouArtigo = pede === "tese" ? null : atendeArtigo(p, artigo, nivel === 2);
   return {
     ...base,
-    acertou: acertouTese && acertouArtigo,
+    acertou: acertouTese !== false && acertouArtigo !== false,
     acertouTese,
     acertouArtigo,
-    respondida: { tese, artigo, artigos: artigosCitados(artigo) },
+    respondida: { ...(pede === "artigo" ? {} : { tese }), ...(pede === "tese" ? {} : { artigo }), artigos: pede === "tese" ? [] : artigosCitados(artigo) },
   };
 }
 

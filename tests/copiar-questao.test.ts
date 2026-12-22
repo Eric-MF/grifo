@@ -42,7 +42,7 @@ describe("texto da questão para copiar", () => {
       aceitos: [["furto simples"]],
       artigos: ["art. 155, CP"],
       valor: 0.5,
-      erradas: { artigos: [], teses: [] },
+      erradas: { codigos: [], artigos: [], dispositivos: [] },
     };
     expect(textoParaCopiar(p, 1, p.comando, [], [{ texto: "três" }, { texto: "um" }])).toBe(
       "Questão: tese-1\n\nCaso de teste.\n\nQual a peça?\n\nA) três\nB) um",

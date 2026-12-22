@@ -15,16 +15,22 @@ import {
   resumoSimulados,
   resumoTreino,
   sugerirSimulado,
-  type Fracao,
   type ResumoTentativa,
 } from "@/lib/estatisticas/desempenho";
 import { fmtPct } from "@/lib/estatisticas/exames";
 import { exameEmAlgarismos } from "@/lib/estatisticas/rotulos";
 import type { DadosEstatisticas, ExameEstat } from "@/lib/estatisticas/tipos";
-import { formatarMoedas, formatarXp } from "@/games/contadores";
 import { CATEGORIAS } from "@/quiz/categorias";
-import { acertosSeguidos, enderecoDaSessao, maximoDaChave, ordemDasChaves, rotuloDaChave } from "@/quiz/recordes";
+import { diagnosticar, fraseDoDiagnostico, prioridades } from "@/lib/estatisticas/diagnostico";
+import type { TemaPeca } from "@/lib/estatisticas/temas";
 import type { DadosPessoais } from "./dadosPessoais";
+import { RecordesEBadges } from "./Badges";
+import { MapaAssuntos, PartesDaProva } from "./Diagnostico";
+import { EstudePrimeiro, Painel } from "./Painel";
+import { SuaSemana } from "./SuaSemana";
+import { TrilhaDaPeca } from "./TrilhaDaPeca";
+import diagStyles from "./diagnostico.module.css";
+import painelStyles from "./painel.module.css";
 import { Barra, CalendarioEstudo, corDoGrupo, dicaDoExame, GraficoNotas, LinkArtigo, Numeral, resumoDoDia, type PontoNota } from "./Graficos";
 import { Sorteio } from "./Sorteio";
 import styles from "./estatisticas.module.css";
@@ -46,8 +52,24 @@ type Mostrar = "todos" | "feitos" | "faltam";
 const dataCurta = (ms: number) => new Date(ms).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" });
 const umaCasa = (n: number) => n.toFixed(1).replace(".", ",");
 
-/** "7 de 10 (70%)" de uma fração de pontos. */
-const textoFracao = (f: Fracao) => `${fmtNota(f.o)} de ${fmtNota(f.v)} (${fmtPct(pct(f))})`;
+/** As seções de baixo, na ordem da página (as que não aparecem ficam de fora). */
+const INDICE: [string, string][] = [
+  ["t-primeiro", "Estude primeiro"],
+  ["t-assuntos", "Assuntos"],
+  ["t-pontos", "Peça e questões"],
+  ["t-notas", "Notas"],
+  ["t-calendario", "Calendário"],
+  ["t-mapa", "Simulados"],
+  ["t-por-peca", "Peça por peça"],
+  ["t-treino", "Treino e jogos"],
+  ["t-erros", "Artigos"],
+  ["t-leitura", "Leitura"],
+];
+const irPara = (id: string) => {
+  const titulo = document.getElementById(id);
+  const calmo = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  titulo?.closest("section")?.scrollIntoView({ behavior: calmo ? "auto" : "smooth", block: "start" });
+};
 
 export function AbaDesempenho({
   dados,
@@ -65,6 +87,8 @@ export function AbaDesempenho({
   const [mostrar, setMostrar] = useState<Mostrar>("todos");
   // a explicação da sugestão pode dizer a peça: só aparece com o clique (guarda o exame cuja explicação foi aberta)
   const [motivoDe, setMotivoDe] = useState<string | null>(null);
+  // a parte do percurso da peça que está aberta (null: a que mais tira pontos)
+  const [parteAberta, setParteAberta] = useState<TemaPeca | null>(null);
   const [sorteado, setSorteado] = useState<{ id: string; vez: number } | null>(null);
 
   if (!pessoais) return <p className="muted">Lendo os seus dados…</p>;
@@ -75,6 +99,18 @@ export function AbaDesempenho({
   const tentativas = pessoais.tentativas.filter((t) => desde === null || t.quando >= desde);
   const sim = resumoSimulados(tentativas);
   const treino = resumoTreino(pessoais.atividade, desdeDia);
+  const totalFgv = dados.exames.filter((e) => e.era === "fgv" && !e.variante).length;
+  const diag = diagnosticar(
+    pessoais.resultados.filter((t) => desde === null || t.criadaEm >= desde),
+    pessoais.eventos.filter((e) => desde === null || e.t >= desde),
+    dados.diagnostico,
+    totalFgv,
+  );
+  // quantas perguntas do treino há de cada assunto
+  const comPerguntas = new Map<string, number>();
+  for (const p of Object.values(dados.diagnostico.perguntas)) for (const a of p.split(":")[1]!.split(",")) if (a) comPerguntas.set(a, (comPerguntas.get(a) ?? 0) + 1);
+  // os badges olham tudo o que está guardado, em qualquer período
+  const diagTudo = desde === null ? diag : diagnosticar(pessoais.resultados, pessoais.eventos, dados.diagnostico, totalFgv);
   const cal = calendario(pessoais.atividade, pessoais.tentativas, pessoais.eventos, new Date(agora), 26);
   const exames = dados.exames.filter((e) => e.noSite && e.corrigivel);
   const exPorId = new Map(dados.exames.map((e) => [e.id, e]));
@@ -87,12 +123,10 @@ export function AbaDesempenho({
   const errados = maisErrados(agregar(pessoais.eventos, { janelaDias: periodo, agora }), "baixo").slice(0, 8);
   const lidas = dados.leis.filter((l) => (pessoais.leitura[l.id]?.n ?? 0) > 0);
   const jogos = pessoais.jogos.filter((j) => j.xp > 0 || j.recorde > 0 || j.moedas > 0);
-  // os recordes do treino: de pontos em cada modo (o automático e o infinito primeiro) e a maior sequência de acertos
-  const recordes = Object.entries(pessoais.recordesTreino.modos).sort(([a], [b]) => ordemDasChaves(a, b));
-  const sequencia = pessoais.recordesTreino.sequencia;
+  const comRecorde = Object.keys(pessoais.recordesTreino.modos).length > 0 || !!pessoais.recordesTreino.sequencia;
 
   const nada =
-    !pessoais.tentativas.length && !Object.keys(pessoais.atividade.dias).length && !pessoais.eventos.length && !lidas.length && !jogos.length && !recordes.length && !sequencia;
+    !pessoais.tentativas.length && !Object.keys(pessoais.atividade.dias).length && !pessoais.eventos.length && !lidas.length && !jogos.length && !comRecorde;
   if (nada)
     return (
       <div className={`card ${styles.vazio}`}>
@@ -155,69 +189,50 @@ export function AbaDesempenho({
 
   return (
     <>
-      <div className={`card ${styles.filtros}`}>
-        <div className={styles.filtroLinha}>
-          <span className={styles.rotuloFiltro} id="rot-periodo-d">
-            Período
-          </span>
-          <div className={styles.segmentado} role="group" aria-labelledby="rot-periodo-d">
-            {PERIODOS.map((p) => (
-              <button key={p.nome} type="button" aria-pressed={periodo === p.dias} onClick={() => setPeriodo(p.dias)}>
-                {p.nome}
-              </button>
-            ))}
-          </div>
+      <div className={painelStyles.periodo}>
+        <span className={styles.rotuloFiltro} id="rot-periodo-d">
+          Período
+        </span>
+        <div className={styles.segmentado} role="group" aria-labelledby="rot-periodo-d">
+          {PERIODOS.map((p) => (
+            <button key={p.nome} type="button" aria-pressed={periodo === p.dias} onClick={() => setPeriodo(p.dias)}>
+              {p.nome}
+            </button>
+          ))}
         </div>
-        <p className={styles.resumoFiltro}>
-          Os dados ficam só neste navegador: em outro aparelho, eles não aparecem. Os simulados guardam as 30 tentativas mais recentes.
-        </p>
       </div>
 
-      <div className={styles.kpis}>
-        <div className={styles.kpi}>
-          <span className={styles.kpiRotulo}>Simulados</span>
-          <strong className={styles.kpiValor}>{sim.n}</strong>
-          <span className={styles.kpiSub}>
-            {sim.n ? `${sim.aprovados} com nota de aprovação (${fmtNota(NOTA_CORTE)} ou mais)` : "nenhum no período"}
-          </span>
-        </div>
-        <div className={styles.kpi}>
-          <span className={styles.kpiRotulo}>Média</span>
-          <strong className={styles.kpiValor} data-estado={sim.media === null ? undefined : sim.media >= NOTA_CORTE ? "ok" : "bad"}>
-            {sim.media === null ? "—" : fmtNota(sim.media)}
-          </strong>
-          <span className={styles.kpiSub}>
-            {sim.tendencia === null
-              ? sim.melhor
-                ? (() => {
-                    const e = exPorId.get(sim.melhor.exameId);
-                    return (
-                      <>
-                        melhor: {fmtNota(sim.melhor.total)} no {e ? <Numeral e={e} /> : sim.melhor.exameId}
-                      </>
-                    );
-                  })()
-                : ""
-              : `${sim.tendencia >= 0 ? "▲" : "▼"} ${fmtNota(Math.abs(sim.tendencia))} nos 3 últimos, contra os anteriores`}
-          </span>
-        </div>
-        <div className={styles.kpi}>
-          <span className={styles.kpiRotulo}>Treino e jogos</span>
-          <strong className={styles.kpiValor}>{taxa === null ? "—" : fmtPct(taxa)}</strong>
-          <span className={styles.kpiSub}>
-            {taxa === null
-              ? "nenhuma resposta no período"
-              : `de acerto em ${(treino.a + treino.e).toLocaleString("pt-BR")} respostas${treino.tempoMedioMs ? ` · ${umaCasa(treino.tempoMedioMs / 1000)} s por resposta` : ""}`}
-          </span>
-        </div>
-        <div className={styles.kpi}>
-          <span className={styles.kpiRotulo}>Dias de estudo</span>
-          <strong className={styles.kpiValor}>{cal.sequenciaAtual}</strong>
-          <span className={styles.kpiSub}>
-            {cal.sequenciaAtual === 1 ? "dia seguido" : "dias seguidos"} · recorde: {cal.maiorSequencia} · {cal.diasAtivos} nas últimas 26 semanas
-          </span>
-        </div>
-      </div>
+      <Painel
+        d={diag}
+        frase={fraseDoDiagnostico(diag)}
+        sim={sim}
+        treino={treino}
+        totalExames={totalFgv}
+        aoVerPercurso={() => {
+          setParteAberta(null);
+          irPara("t-partes");
+        }}
+      />
+      <SuaSemana cal={cal} notas={new Map(pessoais.tentativas.map((t) => [t.id, t]))} />
+      <TrilhaDaPeca d={diag} exames={exPorId} aberta={parteAberta} aoAbrir={setParteAberta} />
+      <RecordesEBadges pessoais={pessoais} d={diagTudo} cal={cal} exames={exPorId} />
+
+      <nav className={diagStyles.indice} aria-label="Mais do seu desempenho">
+        {INDICE.filter(
+          ([id]) =>
+            (id !== "t-primeiro" || prioridades(diag, totalFgv).length > 0) &&
+            (id !== "t-pontos" || diag.provas > 0) &&
+            (id !== "t-assuntos" || diag.assuntos.some((a) => a.n > 0)),
+        ).map(([id, n]) => (
+          <button key={id} type="button" onClick={() => irPara(id)}>
+            {n}
+          </button>
+        ))}
+      </nav>
+
+      <EstudePrimeiro d={diag} totalExames={totalFgv} />
+      <MapaAssuntos d={diag} exames={exPorId} totalExames={totalFgv} comPerguntas={comPerguntas} />
+      <PartesDaProva d={diag} />
 
       <section className={styles.secao} aria-labelledby="t-notas">
         <div className={styles.secaoTopo}>
@@ -475,7 +490,12 @@ export function AbaDesempenho({
 
       <section className={styles.secao} aria-labelledby="t-treino">
         <h2 id="t-treino">Treino e jogos</h2>
-        <div className={styles.duasColunas}>
+        <p className="muted">
+          {taxa === null
+            ? `Nenhuma resposta ${periodo ? "no período" : "ainda"}.`
+            : `${fmtPct(taxa)} de acerto em ${(treino.a + treino.e).toLocaleString("pt-BR")} respostas${treino.tempoMedioMs ? `, com ${umaCasa(treino.tempoMedioMs / 1000)} s por resposta` : ""}.`}
+        </p>
+        <div>
           <div className="card">
             <h3>Por tipo de pergunta</h3>
             {treino.a + treino.e === 0 ? (
@@ -498,96 +518,8 @@ export function AbaDesempenho({
               </ul>
             )}
           </div>
-          <div className="card">
-            <h3>Recordes</h3>
-            {recordes.length === 0 && !sequencia && jogos.length === 0 ? (
-              <p className="muted">
-                Nenhum recorde ainda. <Link href="/treino/">Treinar →</Link>
-              </p>
-            ) : (
-              <dl className={styles.recordes}>
-                {recordes.map(([k, r]) => {
-                  const maximo = maximoDaChave(k);
-                  return (
-                    <div key={k}>
-                      <dt>Treino · {rotuloDaChave(k)}</dt>
-                      <dd>
-                        {r.pontos.toLocaleString("pt-BR")} {maximo ? `de ${maximo.toLocaleString("pt-BR")} pontos` : "pontos"}
-                        {r.questoes ? ` · ${r.acertos ?? 0} de ${r.questoes} acertos` : ""}
-                        {r.quando ? ` · ${dataCurta(r.quando)}` : ""}
-                        {r.sessao && (
-                          <>
-                            {" · "}
-                            <Link href={enderecoDaSessao(r.sessao)}>Ver a página final</Link>
-                          </>
-                        )}
-                      </dd>
-                    </div>
-                  );
-                })}
-                {sequencia && (
-                  <div>
-                    <dt>Treino · maior sequência de acertos</dt>
-                    <dd>
-                      {acertosSeguidos(sequencia.seguidos)} · {rotuloDaChave(sequencia.chave)} · {dataCurta(sequencia.quando)}
-                      {sequencia.sessao && (
-                        <>
-                          {" · "}
-                          <Link href={enderecoDaSessao(sequencia.sessao)}>Ver a página final</Link>
-                        </>
-                      )}
-                    </dd>
-                  </div>
-                )}
-                {jogos.map((j) => (
-                  <div key={j.slug}>
-                    <dt>
-                      <Link href={`/jogos/${j.slug}/`}>{j.titulo}</Link>
-                    </dt>
-                    <dd>
-                      recorde de {j.recorde.toLocaleString("pt-BR")} pontos · {formatarXp(j.xp)} · {formatarMoedas(j.moedas)}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-          </div>
         </div>
       </section>
-
-      {sim.n > 0 && (
-        <section className={styles.secao} aria-labelledby="t-pontos">
-          <h2 id="t-pontos">Onde você ganha e perde pontos</h2>
-          <p className="muted">A soma dos simulados do período: quanto dos pontos possíveis você levou em cada parte.</p>
-          <div className={styles.duasColunas}>
-            <div className="card">
-              <h3>Por parte da prova</h3>
-              <ul className={styles.barrasLista}>
-                <LinhaFracao nome="Peça" f={sim.peca} />
-                {sim.porQuestao.map((f, i) => (
-                  <LinhaFracao key={i} nome={`Questão ${i + 1}`} f={f} />
-                ))}
-              </ul>
-            </div>
-            <div className="card">
-              <h3>Dentro da peça</h3>
-              <ul className={styles.barrasLista}>
-                {sim.secoes.map((s) => (
-                  <LinhaFracao key={s.id} nome={s.nome} f={s.f} />
-                ))}
-              </ul>
-              {(() => {
-                const pior = [...sim.secoes].filter((s) => s.f.v >= 0.5).sort((a, b) => pct(a.f) - pct(b.f))[0];
-                return pior && pct(pior.f) < 0.75 ? (
-                  <p className={styles.dica}>
-                    O ponto mais fraco: <b>{pior.nome.toLowerCase()}</b>, com {fmtPct(pct(pior.f))} dos pontos.
-                  </p>
-                ) : null;
-              })()}
-            </div>
-          </div>
-        </section>
-      )}
 
       <section className={styles.secao} aria-labelledby="t-erros">
         <div className={styles.secaoTopo}>
@@ -652,19 +584,10 @@ export function AbaDesempenho({
           </ul>
         )}
       </section>
+      <p className={`muted ${styles.notaFinal}`}>
+        Os dados ficam só neste navegador: em outro aparelho, eles não aparecem. Os simulados guardam as 30 tentativas mais recentes; os badges conquistados
+        ficam.
+      </p>
     </>
-  );
-}
-
-function LinhaFracao({ nome, f }: { nome: string; f: Fracao }) {
-  const p = pct(f);
-  return (
-    <li>
-      <span>{nome}</span>
-      <Barra fracao={p} rotulo={`${nome}: ${textoFracao(f)}`} />
-      <span className={styles.barraValor} data-estado={p >= 0.6 ? "ok" : p < 0.4 ? "bad" : undefined}>
-        {fmtPct(p)}
-      </span>
-    </li>
   );
 }

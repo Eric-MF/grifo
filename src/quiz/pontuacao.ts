@@ -8,7 +8,7 @@ export const LIMITE_SEG: Record<Nivel, number> = { 1: 45, 2: 90, 3: 150 };
 /** Segundos de vantagem: até eles, a rapidez vale inteira; o bônus só começa a cair depois. */
 export const FOLGA_SEG: Record<Nivel, number> = { 1: 13, 2: 15, 3: 20 };
 const LIMITE_OBJETIVA: Record<Nivel, number> = { 1: 60, 2: 45, 3: 30 };
-/** A tese: no médio, um ponto central curto; no difícil, ele e o artigo (como a peça e o fundamento). */
+/** A tese: no médio, uma resposta curta (o ponto central ou o artigo); no difícil, os dois (como a peça e o fundamento). */
 const LIMITE_TESE: Record<Nivel, number> = { 1: 50, 2: 90, 3: 150 };
 
 /** Segundos até a bonificação de rapidez zerar: depende do nível e do formato da pergunta. */

@@ -79,6 +79,14 @@ diplomas:
     tipo: lei
     numero: "9.099"
     ano: 1995
+  lei-7960:
+    nome: Lei da Prisão Temporária (Lei 7.960/1989)
+    aliases: [lei 7960, lei da prisao temporaria, lei de prisao temporaria]
+    planalto: https://www.planalto.gov.br/ccivil_03/leis/l7960.htm
+    ler: true
+    tipo: lei
+    numero: "7.960"
+    ano: 1989
   lei-8072:
     nome: Lei dos Crimes Hediondos (Lei 8.072/1990)
     aliases: [lei 8072, lei dos crimes hediondos, lei de crimes hediondos]

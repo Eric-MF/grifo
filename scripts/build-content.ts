@@ -45,6 +45,9 @@ import { aplicarVides, type GrupoVide, membrosSemDispositivo } from "../src/lib/
 import type { Remissivo, SumulasDoTribunal } from "../src/lib/leis/dados.ts";
 import type { EntradaGrifo } from "../src/lib/leis/grifos.ts";
 import { compilarGrifos, dispositivosCitados, problemasDaEntrada, rotuloDoDispositivo } from "../src/lib/leis/grifos-compilar.ts";
+import { assuntosNoTexto } from "../src/lib/estatisticas/teses.ts";
+import { temaDaPergunta } from "../src/lib/estatisticas/temas.ts";
+import { montarErradas } from "../src/quiz/erradasDoFacil.ts";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const CONTENT = join(ROOT, "content");
@@ -360,7 +363,10 @@ function build(): boolean {
         explicacao: q.gabarito,
         fonte: `${ex.numeral} Exame`,
         ...(q.secao ? { secao: q.secao } : {}),
-        erradas: { artigos: [], teses: [] },
+        // a parte da peça e os assuntos: "Meu desempenho" soma as respostas por eles, e o treino dirigido escolhe por eles
+        ...(q.categoria === "peca-detalhe" ? { tema: temaDaPergunta(q.secao, q.tese, q.pergunta, pecas.data[ex.peca.tipo]?.grupo) } : {}),
+        assuntos: assuntosNoTexto(q.tese).length ? assuntosNoTexto(q.tese) : assuntosNoTexto(item.descricao),
+        erradas: { codigos: [], artigos: [], dispositivos: [] },
         revisado: q.revisao.status === "revisado",
       };
       perguntasItens.push(pergunta);
@@ -625,54 +631,43 @@ function build(): boolean {
     const novos = nomesDesconhecidos(textos, nomesPessoas.data);
     if (novos.length) warnings.push(`! nomes-pessoas.yaml: palavras com maiúscula que não estão em nenhuma lista (pessoa nova?): ${novos.join(", ")}`);
   }
-  // As alternativas erradas do fácil de cada tese: outros artigos (os das outras teses da mesma parte, depois os da mesma
-  // lei, dos números mais perto) e outras teses (as da mesma parte, depois as do mesmo tipo em outros exames, sem
-  // pessoas: o nome de outra história confundiria). Nenhuma pode ser também uma resposta certa.
+  // As alternativas erradas do Fácil de cada tese, uma lista por degrau (src/quiz/erradasDoFacil.ts), com as divisões que
+  // cada artigo tem hoje no texto das leis do site
   {
-    const chave = (spec: string) => {
-      const c = parseDispositivo(spec, lex);
-      return c ? formatarCitacao(c, leis.data) : spec;
-    };
-    const numero = (spec: string) => {
-      const c = parseDispositivo(spec, lex);
-      return c?.tipo === "art" ? { diploma: c.diploma ?? "", n: parseInt(c.art, 10) || 0 } : { diploma: c?.tipo ?? "", n: 0 };
-    };
-    const semPessoas = (t: string) => !leitorDePessoas.achar(t).length;
-    // o artigo e a lei, sem parágrafo, inciso ou alínea ("386 cpp"): para não usar como errada a tese do mesmo artigo
-    const doArtigo = (spec: string) => {
-      const n = numero(spec);
-      return `${n.diploma} ${n.n}`;
-    };
-    // artigos que sustentam teses demais (absolvição, nulidade, garantias): no fácil, só se pergunta o artigo da tese,
-    // nunca a tese do artigo (mais de uma alternativa estaria certa)
-    const GENERICOS = new Set(["cpp 386", "cpp 564", "cf 5", "cp 59", "cp 68", "cpp 157", "cpp 648", "cpp 626"]);
-    const todosArtigos = [...new Map(teses.map((t) => [chave(t.artigos[0]!), t.artigos[0]!])).values()];
+    const emVigor = (b: Bloco) => !!b.disp && !b.superada && !/^[^(]{0,40}\((revogad|vetad)/i.test(b.texto);
+    const dirTextos = join(CONTENT, "leis-texto");
+    const ancoras = new Map(
+      readdirSync(dirTextos)
+        .filter((f) => f.endsWith(".json") && !f.startsWith("_"))
+        .map((f) => {
+          const lei = JSON.parse(readFileSync(join(dirTextos, f), "utf8")) as { id: string; blocos: Bloco[] };
+          return [lei.id, [...new Set(lei.blocos.filter(emVigor).map((b) => b.disp!))]] as const;
+        }),
+    );
+    const sumulas = new Map(
+      (["vinculantes", "stf", "stj"] as const).map((t) => {
+        const { sumulas: xs } = JSON.parse(readFileSync(join(CONTENT, "sumulas", `${t}.json`), "utf8")) as SumulasDoTribunal;
+        const penal = /\b(penal|penas?|crimes?|réus?|júri|denúncia|prisão|habeas|criminal|criminais|delito)/i;
+        return [t, xs.filter((x) => x.status === "vigente").map((x) => ({ n: x.numero, penal: penal.test(x.enunciado ?? "") }))] as const;
+      }),
+    );
+    const erradas = montarErradas(
+      teses.map((t) => ({
+        id: String(t.q.id),
+        parte: `${t.exame}:${t.parte}`,
+        tese: t.tese,
+        aceitos: t.aceitos,
+        artigos: t.artigos,
+        assuntos: t.q.assuntos as string[],
+        gabarito: String(t.q.explicacao),
+      })),
+      { lex, apelido: (d) => leis.data.diplomas[d]?.aliases[0] ?? d, leis: ancoras, sumulas, temTese },
+    );
     for (const t of teses) {
-      const aceitas = new Set(t.artigos.map(chave));
-      const irmas = teses.filter((x) => x !== t && x.exame === t.exame && x.parte === t.parte);
-      const principal = numero(t.artigos[0]!);
-      const daLei = todosArtigos
-        .filter((a) => numero(a).diploma === principal.diploma)
-        .sort((a, b) => Math.abs(numero(a).n - principal.n) - Math.abs(numero(b).n - principal.n) || chave(a).localeCompare(chave(b)));
-      const artigos: string[] = [];
-      for (const a of [...irmas.map((x) => x.artigos[0]!), ...daLei, ...todosArtigos]) {
-        const k = chave(a);
-        if (aceitas.has(k) || artigos.some((x) => chave(x) === k)) continue;
-        artigos.push(a);
-        if (artigos.length >= 6) break;
-      }
-      const deOutros = teses.filter((x) => x.exame !== t.exame && x.categoria === t.categoria && (x.secao ?? "") === (t.secao ?? "") && semPessoas(x.tese));
-      const outras: string[] = [];
-      const meusArtigos = new Set(t.artigos.map(doArtigo));
-      // o fácil de tese mostra o primeiro artigo: é ele que não pode ser genérico
-      if (!GENERICOS.has(doArtigo(t.artigos[0]!)))
-        for (const x of [...irmas, ...deOutros]) {
-          if (x.tese === t.tese || outras.includes(x.tese) || x.artigos.some((a) => meusArtigos.has(doArtigo(a))) || temTese(t.aceitos, x.tese)) continue;
-          outras.push(x.tese);
-          if (outras.length >= 6) break;
-        }
-      t.q.erradas = { artigos, teses: outras };
-      if (artigos.length < 3) warnings.push(`! perguntas/discursivas: ${String(t.q.id)}: só ${artigos.length} artigos errados para o fácil`);
+      const e = erradas.get(String(t.q.id));
+      if (!e) continue;
+      t.q.erradas = e;
+      for (const [k, lista] of Object.entries(e)) if (lista.length < 3) warnings.push(`! perguntas/discursivas: ${String(t.q.id)}: só ${lista.length} alternativas erradas no Fácil (${k})`);
     }
   }
   const relatorioNomes: string[] = [];

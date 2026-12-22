@@ -44,7 +44,7 @@ describe("resposta na cópia da questão", () => {
       aceitos: [["furto simples"]],
       artigos: ["art. 155, CP"],
       valor: 0.5,
-      erradas: { artigos: [], teses: [] },
+      erradas: { codigos: [], artigos: [], dispositivos: [] },
     };
     const res = {
       formato: "tese",

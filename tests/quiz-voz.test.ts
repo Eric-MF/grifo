@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dicaDaVoz, comandoDeLeitura, interpretarResposta, numerosEmAlgarismos, separarArtigo, type AcaoVoz, type ContextoVoz, type Reconhecedores } from "../src/quiz/voz.ts";
+import { contextoDaTese, dicaDaVoz, comandoDeLeitura, interpretarResposta, numerosEmAlgarismos, separarArtigo, type AcaoVoz, type ContextoVoz, type Reconhecedores } from "../src/quiz/voz.ts";
 import { artigoFalado, pecasFaladas } from "../src/quiz/verificar.ts";
 
 const R: Reconhecedores = { peca: pecasFaladas, artigo: artigoFalado };
@@ -186,6 +186,30 @@ describe("interpretarResposta: tese no médio (só o ponto central)", () => {
   it("“o artigo …” não preenche artigo, porque o médio não tem esse campo", () => {
     const acao = ouvir("o artigo 25", TESE2);
     expect(acao?.tipo === "preencher" ? acao.campos.artigo : undefined).toBeUndefined();
+  });
+});
+
+describe("interpretarResposta: tese no médio que pede só o artigo", () => {
+  const SO_ARTIGO = contextoDaTese("artigo");
+
+  it("o artigo com a lei preenche e envia; a tese dita junto não vira campo", () => {
+    expect(ouvir("legítima defesa artigo 25 do CP responder", SO_ARTIGO, R)).toEqual({ tipo: "preencher", campos: { artigo: "Art. 25 — Código Penal" }, enviar: true });
+    expect(ouvir("o artigo 155 do código penal", SO_ARTIGO, R)).toEqual({ tipo: "preencher", campos: { artigo: "Art. 155 — Código Penal" }, enviar: false });
+  });
+
+  it("a lei dita depois completa o artigo", () => {
+    expect(ouvir("do CP", contextoDaTese("artigo", "", "Art. 25"), R)).toMatchObject({ campos: { artigo: "Art. 25 — Código Penal" } });
+  });
+
+  it("só a tese não preenche nada, e a dica pede o artigo", () => {
+    expect(ouvir("a tese é legítima defesa", SO_ARTIGO, R)).toBeNull();
+    expect(ouvir("legítima defesa", SO_ARTIGO, R)).toBeNull();
+    expect(dicaDaVoz(SO_ARTIGO)).toMatch(/artigo e a lei/);
+  });
+
+  it("os outros contextos são os de antes", () => {
+    expect(contextoDaTese("tese")).toEqual(TESE2);
+    expect(contextoDaTese("ambos")).toEqual(TESE3);
   });
 });
 

@@ -81,7 +81,7 @@
 .interruptor input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
 /* ---------- seções e números ---------- */
-.secao { margin-top: 3rem; }
+.secao { margin-top: 3rem; scroll-margin-top: 8.5rem; }
 .secao > h2, .secaoTopo h2 { font-size: clamp(1.5rem, 2.6vw, 2rem); margin-bottom: 0.35rem; }
 .secao h3 { font-size: 1.15rem; margin-bottom: 0.75rem; }
 .secaoTopo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; margin-bottom: 0.35rem; }
@@ -560,10 +560,7 @@
 .tileNota { font-size: 0.78rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .tile[data-estado="ok"] .tileNota { color: var(--ok); }
 .tile[data-estado="bad"] .tileNota { color: var(--bad); }
-.recordes { display: grid; gap: 0.6rem; margin: 0; }
-.recordes div { display: grid; gap: 0.1rem; }
-.recordes dt { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
-.recordes dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.notaFinal { margin: 3rem 0 0; font-size: 0.9rem; }
 .leituras { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 0.75rem; }
 .leituras li { display: grid; gap: 0.5rem; padding: 1rem 1.1rem; }
 .leituras a { font-weight: 700; }

@@ -116,6 +116,9 @@
 .revisao > .btn { justify-self: center; }
 /* modo automático: a explicação no início, onde o aluno está e o aviso de quando sobe */
 .automatico { display: grid; gap: 0.5rem; }
+/* o treino dirigido (de "Meu desempenho"): o nome da parte ou do assunto no alto do painel */
+.recorte { display: grid; gap: 0.35rem; padding: 0.9rem 1.1rem; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.recorte .linkBotao { padding: 0; color: var(--primary); }
 .ondeEsta { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.8rem; font-size: 0.95rem; }
 .situacaoAuto { margin: 0.1rem 0 0; font-size: 0.85rem; color: var(--muted); }
 .situacaoAuto strong { color: var(--text); }

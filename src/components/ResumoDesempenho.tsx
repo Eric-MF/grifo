@@ -1,7 +1,7 @@
 "use client";
 
 // O resumo do desempenho que abre sobre o link "Estatísticas" do cabeçalho: os simulados (quantos, a média, a
-// tendência e as últimas notas), o treino, a sequência de dias de estudo, o ponto fraco da peça e o artigo que a pessoa
+// tendência e as últimas notas), o treino, a sequência de dias de estudo, a frase do diagnóstico e o artigo que a pessoa
 // mais erra. Tudo do navegador, lido ao abrir. Cada bolinha das notas abre a correção daquele simulado; o mouse sobre um
 // dia do calendário mostra o que houve nele.
 import Link from "next/link";
@@ -10,6 +10,7 @@ import { useMemo, useState, type CSSProperties } from "react";
 import { ATIVIDADE_VAZIA, lerAtividade } from "@/lib/atividade";
 import { NOTA_CORTE } from "@/lib/correcao/grader";
 import { agregar, lerEventos, maisErrados } from "@/lib/erros";
+import { diagnosticar, fraseDoDiagnostico } from "@/lib/estatisticas/diagnostico";
 import { calendario, melhoresPorExame, pct, resumirTentativa, resumoSimulados, resumoTreino, type DiaCalendario } from "@/lib/estatisticas/desempenho";
 import { fmtNota } from "@/lib/formato";
 import { listarTentativas } from "@/lib/tentativas";
@@ -21,8 +22,10 @@ import { diaCurto, numeralDe, pctTexto, plural } from "./resumos/comum";
 const hrefDaCorrecao = (t: { id: string; exameId: string }) => `/simulados/${t.exameId}/resultado/?t=${t.id}`;
 
 function ler() {
-  const tentativas = listarTentativas()
-    .filter((t) => t?.resultado?.partes)
+  const resultados = listarTentativas().filter((t) => t?.resultado?.partes);
+  // a mesma frase do alto de "Meu desempenho", só com os simulados (as perguntas do treino precisam do índice da página)
+  const frase = fraseDoDiagnostico(diagnosticar(resultados, [], { artigos: {}, perguntas: {}, assuntos: [] }, 1));
+  const tentativas = resultados
     .map(resumirTentativa)
     .sort((a, b) => a.quando - b.quando);
   let atividade = ATIVIDADE_VAZIA;
@@ -32,7 +35,7 @@ function ler() {
     /* sem armazenamento: fica vazio */
   }
   const eventos = lerEventos();
-  return { tentativas, atividade, eventos, agora: Date.now() };
+  return { tentativas, frase, atividade, eventos, agora: Date.now() };
 }
 
 export default function ResumoDesempenho({ totalSimulados, onSair }: { totalSimulados: number; onSair: () => void }) {
@@ -46,7 +49,6 @@ export default function ResumoDesempenho({ totalSimulados, onSair }: { totalSimu
   const cal = calendario(d.atividade, d.tentativas, d.eventos, new Date(d.agora), 2);
   const dias = cal.semanas.flat();
   const ultimas = d.tentativas.slice(-10);
-  const fraca = [...sim.secoes].filter((s) => s.f.v >= 0.5).sort((a, b) => pct(a.f) - pct(b.f))[0];
   const errado = maisErrados(agregar(d.eventos, { janelaDias: null, agora: d.agora }), "baixo")[0];
   const categorias = CATEGORIAS.map((c) => ({ c, p: treino.porCategoria[c.id] }))
     .filter((x) => x.p && x.p[0] + x.p[1] >= 5)
@@ -164,16 +166,14 @@ export default function ResumoDesempenho({ totalSimulados, onSair }: { totalSimu
         <DetalheDoDia dia={dias.find((x) => x.dia === (diaVisto ?? cal.hoje))!} hoje={cal.hoje} atividade={d.atividade} tentativas={d.tentativas} onSair={onSair} />
       </div>
 
-      {(fraca || categorias[0] || errado) && (
+      {d.frase && (
+        <p className={styles.frase}>
+          {d.frase.trechos.map((t, i) => (t.tom ? <b key={i} data-estado={t.tom}>{t.texto}</b> : <span key={i}>{t.texto}</span>))}
+        </p>
+      )}
+
+      {(categorias[0] || errado) && (
         <ul className={styles.pontos}>
-          {fraca && pct(fraca.f) < 0.75 && (
-            <li>
-              <span>Ponto fraco da peça</span>
-              <b>
-                {fraca.nome} · {pctTexto(pct(fraca.f))}
-              </b>
-            </li>
-          )}
           {categorias[0] && categorias[0].f < 0.8 && (
             <li>
               <span>Mais erra no treino</span>

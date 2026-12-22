@@ -6,11 +6,13 @@ import perguntasFixas from "@/content/generated/perguntas.json";
 import type { PerguntaFixa } from "@/content/schema";
 import { gravarJSON, lerJSON } from "@/lib/storage";
 import { CATEGORIAS_PADRAO } from "./categorias";
+import { lerDegrau, temDegraus } from "./facil";
 import { GERADORES } from "./geradores";
 import { aplicarNomes, comNomes } from "./nomes";
+import { noRecorte, type Recorte } from "./recorte";
 import { criarRng } from "./rng";
-import type { Categoria, Pergunta, PerguntaPeca, PerguntaTese } from "./types";
-import { artigoLegivel, nomePeca, type ModoFacil } from "./verificar";
+import type { Categoria, Pergunta, PerguntaPeca, PerguntaTese, SubFacil } from "./types";
+import { artigoLegivel, nomePeca } from "./verificar";
 
 const K = "grifo:quiz";
 interface Estado {
@@ -98,20 +100,33 @@ function sortearPeca(est: Estado): Pergunta {
  */
 export const pesoNoSorteio = (p: Pergunta, c: Categoria) => (c === "peca-detalhe" && p.formato === "tese" ? Math.max(0.05, p.valor) : 1);
 
-function sortearDoAcervo(est: Estado, c: Categoria): Pergunta {
-  const todas = ACERVO().filter((p) => p.categorias.includes(c));
+/** Quantas perguntas prontas há num recorte (os geradores de "Peça e fundamento" não acabam). */
+export const tamanhoDoRecorte = (r: Recorte): number => (r.tipo === "tipo" ? tamanhoAcervo(r.id) : ACERVO().filter((p) => noRecorte(p, r)).length);
+
+const sortearDoAcervo = (est: Estado, c: Categoria): Pergunta =>
+  sortearEntre(est, ACERVO().filter((p) => p.categorias.includes(c)));
+
+function sortearEntre(est: Estado, todas: Pergunta[]): Pergunta {
   const novas = todas.filter((p) => !est.recentes.includes(p.id));
   const pool = novas.length ? novas : todas;
-  const pesos = pool.map((p) => pesoNoSorteio(p, c));
+  const pesos = pool.map((p) => pesoNoSorteio(p, p.categorias[0]!));
   let r = Math.random() * pesos.reduce((s, x) => s + x, 0);
   let i = 0;
   while ((r -= pesos[i]!) > 0 && i < pool.length - 1) i++;
   return anotar(est, pool[i]!);
 }
 
-/** Sorteia a categoria (mais peso para onde o jogador erra) e, dentro dela, a pergunta. */
-export function sortearPergunta({ categorias = CATEGORIAS_PADRAO }: { categorias?: Categoria[] } = {}): Pergunta {
+/**
+ * Sorteia a categoria (mais peso para onde o jogador erra) e, dentro dela, a pergunta. Com `recorte` (o treino dirigido),
+ * só entram as perguntas dele. `facil` é o degrau do Fácil que o modo automático pede; sem ele, vale o guardado do tipo.
+ */
+export function sortearPergunta({ categorias = CATEGORIAS_PADRAO, recorte, facil }: { categorias?: Categoria[]; recorte?: Recorte | null; facil?: SubFacil } = {}): Pergunta {
   const est = ler();
+  if (recorte?.tipo === "tipo") categorias = [recorte.id];
+  else if (recorte) {
+    const doRecorte = ACERVO().filter((p) => noRecorte(p, recorte));
+    if (doRecorte.length) return comNomes(sortearForma(sortearEntre(est, doRecorte), { facil }));
+  }
   const disponiveis = categorias.filter((c) => tamanhoAcervo(c) > 0);
   // "Peça e fundamento" sempre tem perguntas (os geradores)
   const sempre: Categoria[] = ["peca"];
@@ -125,7 +140,17 @@ export function sortearPergunta({ categorias = CATEGORIAS_PADRAO }: { categorias
   while ((r -= pesos[i]) > 0 && i < pesos.length - 1) i++;
   const c = escolhidas[i];
   // as pessoas da prova ganham nomes da mitologia, novos a cada vez
-  return comNomes(c === "peca" ? sortearPeca(est) : sortearDoAcervo(est, c));
+  return comNomes(sortearForma(c === "peca" ? sortearPeca(est) : sortearDoAcervo(est, c), { facil }));
+}
+
+/**
+ * O que a questão de tese pede em cada nível: no médio, uma resposta escrita só (metade das vezes a tese, metade o artigo
+ * dela); no fácil, o degrau das alternativas. Sai com a questão, e não na tela, para a voz e a correção verem o mesmo.
+ */
+export function sortearForma(p: Pergunta, { facil, aleatorio = Math.random }: { facil?: SubFacil; aleatorio?: () => number } = {}): Pergunta {
+  const tipo = p.categorias[0];
+  if (p.formato !== "tese" || !tipo || !temDegraus(tipo)) return p;
+  return { ...p, noMedio: aleatorio() < 0.5 ? "tese" : "artigo", noFacil: facil ?? lerDegrau(tipo).sub };
 }
 
 let porId: Map<string, Pergunta> | null = null;
@@ -162,30 +187,23 @@ export function registrarResultado(p: Pergunta, acertou: boolean) {
 }
 
 export interface OpcoesFacil {
-  /** "artigo": a tese é dada e se escolhe o artigo; "tese": o artigo é dado e se escolhe a tese */
-  modo: ModoFacil;
   opcoes: { texto: string; correta: boolean }[];
 }
 
 /**
- * As alternativas do fácil: metade das vezes o artigo da tese, metade a tese do artigo (quando há teses erradas
- * bastantes). A certa e 3 erradas, das mais parecidas, embaralhadas. Os artigos aparecem só pelo número, sem o texto.
+ * As alternativas do fácil: o artigo da tese e três erradas do degrau da questão (códigos diferentes, artigos do mesmo
+ * código ou divisões do mesmo artigo), embaralhadas. Os artigos aparecem só pelo número, sem o texto.
  */
 export function opcoesDaTese(p: PerguntaTese, aleatorio: () => number = Math.random): OpcoesFacil {
-  const { artigos, teses } = p.erradas;
-  const podeTese = teses.length >= 3;
-  const modo: ModoFacil = podeTese && (artigos.length < 3 || aleatorio() < 0.5) ? "tese" : "artigo";
-  // as erradas: uma das duas mais parecidas e duas das outras, para não ficar sempre as mesmas
-  const escolher = (xs: string[]) => {
-    const primeiras = xs.slice(0, 2).sort(() => aleatorio() - 0.5).slice(0, 1);
-    const resto = xs.filter((x) => !primeiras.includes(x)).sort(() => aleatorio() - 0.5);
-    return [...primeiras, ...resto].slice(0, 3);
+  const sub = p.noFacil ?? 1;
+  const misturar = <T,>(xs: T[]) => xs.map((x) => ({ x, k: aleatorio() })).sort((a, b) => a.k - b.k).map((o) => o.x);
+  const lista = sub === 1 ? p.erradas.codigos : sub === 2 ? p.erradas.artigos : p.erradas.dispositivos;
+  // nos degraus 2 e 3, as listas começam pelas mais próximas: uma das duas primeiras entra sempre
+  const perto = sub === 1 ? [] : misturar(lista.slice(0, 2)).slice(0, 1);
+  const erradas = [...perto, ...misturar(lista.filter((x) => !perto.includes(x)))].slice(0, 3);
+  return {
+    opcoes: misturar([{ texto: artigoLegivel(p.artigos[0]!), correta: true }, ...erradas.map((a) => ({ texto: artigoLegivel(a), correta: false }))]),
   };
-  const opcoes =
-    modo === "tese"
-      ? [{ texto: p.tese, correta: true }, ...escolher(teses).map((texto) => ({ texto, correta: false }))]
-      : [{ texto: artigoLegivel(p.artigos[0]!), correta: true }, ...escolher(artigos).map((a) => ({ texto: artigoLegivel(a), correta: false }))];
-  return { modo, opcoes: opcoes.sort(() => aleatorio() - 0.5) };
 }
 
 /** 4 alternativas (nível fácil): a correta + 3 distratores plausíveis, embaralhadas. */

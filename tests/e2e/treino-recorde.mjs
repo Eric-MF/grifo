@@ -127,11 +127,11 @@ await capturar("treino-guardado", true);
 
 // 5. nas estatísticas, os recordes com os links
 await p.goto(`${BASE}/estatisticas/#desempenho`, { waitUntil: "networkidle" });
-const cardRecordes = p.locator(".card", { has: p.getByRole("heading", { name: "Recordes" }) });
+const cardRecordes = p.locator("section[aria-labelledby=t-recordes]");
 await cardRecordes.waitFor();
 const textoCard = (await cardRecordes.textContent()) ?? "";
 checar(textoCard.includes("Treino · Modo automático · infinito") && textoCard.includes(pontos.toLocaleString("pt-BR")), `as estatísticas não mostram o recorde do infinito: ${textoCard}`);
-checar(textoCard.includes("Treino · maior sequência de acertos"), "as estatísticas não mostram a maior sequência");
+checar(textoCard.includes("Treino · maior sequência"), "as estatísticas não mostram a maior sequência");
 const links = cardRecordes.getByRole("link", { name: "Ver a página final" });
 checar((await links.count()) === 2, `as estatísticas deveriam ter 2 links para a página final, têm ${await links.count()}`);
 await links.first().click();

@@ -1,0 +1,69 @@
+/* O diagnóstico em detalhe de "Meu desempenho" (Diagnostico.tsx): a barra dos itens, os que faltaram, as partes da prova e os
+   assuntos. O alto da aba é de painel.module.css. Cores só dos tokens de globals.css. */
+.conta [data-tom="ok"], .custo [data-tom="ok"] { color: var(--ok); }
+.conta [data-tom="bad"], .custo [data-tom="bad"] { color: var(--bad); }
+.acoes { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.custo { display: grid; justify-items: end; text-align: right; white-space: nowrap; }
+.custo b { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.custo small { font-size: 0.75rem; color: var(--muted); }
+
+/* a barra dos itens: a ordem é sempre a mesma, com 2px entre os pedaços; o que não rendeu nada vem riscado */
+.legenda { list-style: none; margin: 0.6rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem 1.1rem; font-size: 0.82rem; color: var(--muted); }
+.legenda li { display: inline-flex; align-items: center; gap: 0.4rem; }
+.legenda [data-estado] { width: 18px; height: 10px; border-radius: 3px; }
+.pilha { display: flex; gap: 2px; height: 14px; border-radius: 4px; overflow: hidden; }
+.pilha > span { flex: 1 1 0; min-width: 4px; }
+.pilha [data-estado="inteiro"], .legenda [data-estado="inteiro"] { background: var(--ok); }
+.pilha [data-estado="parte"], .legenda [data-estado="parte"] { background: color-mix(in srgb, var(--ok) 45%, var(--surface)); }
+.pilha [data-estado="nada"], .legenda [data-estado="nada"] {
+  background: repeating-linear-gradient(135deg, var(--bad) 0 4px, color-mix(in srgb, var(--bad) 45%, var(--surface)) 4px 7px);
+}
+
+.conta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.1rem 0.8rem; font-size: 0.82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.conta [data-tom] { font-weight: 700; }
+.perdidos { list-style: none; margin: 0 0 0.5rem; padding: 0; display: grid; gap: 0.75rem; }
+.perdidos li { padding-left: 0.85rem; border-left: 2px solid var(--border); }
+.perdidos p { margin: 0; font-size: 0.9rem; }
+.perdidos .faltou { font-size: 0.86rem; }
+.perdidos .origem { font-size: 0.82rem; color: var(--muted); }
+
+.partesProva { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 0.75rem; }
+.partesProva li { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr auto; gap: 0.6rem 0.8rem; padding: 1rem 1.1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.partesProva li > :first-child { display: grid; align-content: start; gap: 0.15rem; }
+.partesProva li > :last-child { grid-column: 1 / -1; }
+.partesProva small { font-size: 0.8rem; line-height: 1.35; color: var(--muted); }
+
+.grupo { margin-top: 0.9rem; }
+.assuntos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr)); grid-auto-flow: dense; gap: 0.55rem; }
+.assunto {
+  width: 100%; height: 100%; min-height: 58px; display: grid; grid-template-columns: 1.6rem minmax(0, 1fr); gap: 0.6rem; align-items: center; text-align: left;
+  padding: 0.6rem 0.8rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer;
+}
+.assunto:hover { border-color: var(--primary); }
+.assunto:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.assunto[aria-expanded="true"] { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.assunto > span { display: grid; gap: 0.05rem; min-width: 0; }
+.assunto strong { font-size: 0.93rem; line-height: 1.25; }
+.assunto small { font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.assuntos b[data-nivel], .legenda b[data-nivel] {
+  display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; font-size: 0.85rem; line-height: 1; color: var(--muted); background: var(--surface-2);
+}
+.assuntos b[data-nivel="forte"], .legenda b[data-nivel="forte"] { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, var(--surface)); }
+.assuntos b[data-nivel="medio"], .legenda b[data-nivel="medio"] { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, var(--surface)); }
+.assuntos b[data-nivel="fraco"], .legenda b[data-nivel="fraco"] { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, var(--surface)); }
+.detalheAssunto { grid-column: 1 / -1; display: grid; gap: 0.75rem; padding: 1rem 1.15rem; border: 1px solid var(--primary); border-radius: 12px; background: var(--surface); }
+.detalheAssunto > p { margin: 0; }
+.detalheAssunto > button { justify-self: start; }
+
+/* o índice da aba: um toque leva à seção */
+.indice { display: flex; gap: 0.4rem; margin: 3rem 0 -1.4rem; padding: 0 0 0.2rem; overflow-x: auto; scrollbar-width: none; }
+.indice button {
+  flex: none; min-height: 36px; padding: 0.35rem 0.85rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  font: inherit; font-size: 0.85rem; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.indice button:hover { border-color: var(--primary); color: var(--primary); }
+.indice button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+@media (min-width: 761px) {
+  .indice { flex-wrap: wrap; }
+}

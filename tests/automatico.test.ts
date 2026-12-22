@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   ajustarTipos,
+  degrauAtual,
   faltamParaDescer,
   faltamParaSubir,
   iniciarAutomatico,
   lerAutomatico,
   noFinal,
+  acertosDoNivel,
+  nivelVizinho,
   proximaDoAutomatico,
   registrarNoAutomatico,
   type Avanco,
@@ -160,5 +163,60 @@ describe("modo automático: descer de nível", () => {
     expect(faltamParaDescer({ ...e, ultimas: [false, false, true, true, true] })).toBe(3);
     expect(faltamParaDescer({ ...e, ultimas: [false, true, true, true, false] })).toBe(2);
     expect(faltamParaDescer({ ...e, ultimas: [false, true, false, true] })).toBe(1);
+  });
+  it("os tipos de tese têm três degraus dentro do Fácil, com a mesma regra dos níveis, e eles mudam sem aviso", () => {
+    let e: EstadoAutomatico = { ...iniciarAutomatico(["peca-detalhe", "discursiva"]) };
+    const log: string[] = [];
+    const seguir = (acertou: boolean) => {
+      const q = proximaDoAutomatico(e, () => 0);
+      log.push(`${q.nivel}${q.facil ? `.${q.facil}` : ""}`);
+      const r = registrarNoAutomatico(e, q, acertou);
+      e = r.estado;
+      return r.avanco;
+    };
+    expect(proximaDoAutomatico(e)).toEqual({ categoria: "peca-detalhe", nivel: 1, facil: 1, recapitulacao: false });
+    // o Fácil 1 não desce
+    for (let i = 0; i < 4; i++) expect(seguir(false)).toBeNull();
+    for (let i = 0; i < 3; i++) seguir(true);
+    expect(seguir(true)).toBeNull();
+    expect(degrauAtual(e)).toEqual({ nivel: 1, facil: 2 });
+    for (let i = 0; i < 3; i++) seguir(true);
+    expect(seguir(true)).toBeNull();
+    expect(degrauAtual(e)).toEqual({ nivel: 1, facil: 3 });
+    seguir(false);
+    seguir(false);
+    expect(seguir(false)).toBeNull();
+    expect(degrauAtual(e)).toEqual({ nivel: 1, facil: 2 });
+    for (let i = 0; i < 7; i++) seguir(true);
+    expect(seguir(true)).toEqual({ tipo: "nivel", nivel: 2 });
+    // do Médio, a descida volta ao Fácil 3
+    seguir(false);
+    seguir(false);
+    expect(seguir(false)).toEqual({ tipo: "desceu", nivel: 1 });
+    expect(degrauAtual(e)).toEqual({ nivel: 1, facil: 3 });
+    expect(new Set(log)).toEqual(new Set(["1.1", "1.2", "1.3", "2"]));
+    // o próximo tipo recomeça no Fácil 1
+    for (let i = 0; i < 11; i++) seguir(true);
+    expect(seguir(true)).toEqual({ tipo: "etapa", categoria: "discursiva" });
+    expect(proximaDoAutomatico(e)).toMatchObject({ categoria: "discursiva", nivel: 1, facil: 1 });
+  });
+  it("o que falta para subir conta até o Médio, e os erros só dizem para onde descem quando o nível muda", () => {
+    const e = iniciarAutomatico(["peca-detalhe"]);
+    expect([acertosDoNivel(e), faltamParaSubir(e), nivelVizinho(e, 1), nivelVizinho(e, -1)]).toEqual([12, 12, 2, null]);
+    expect(faltamParaSubir({ ...e, facil: 2, ultimas: [true, false, true] })).toBe(6);
+    expect([faltamParaSubir({ ...e, facil: 3 }), nivelVizinho({ ...e, facil: 3 }, -1)]).toEqual([4, null]);
+    const medio: EstadoAutomatico = { ...e, nivel: 2 };
+    expect([acertosDoNivel(medio), faltamParaSubir(medio), nivelVizinho(medio, 1), nivelVizinho(medio, -1)]).toEqual([4, 4, 3, 1]);
+    expect(nivelVizinho({ ...e, nivel: 3 }, 1)).toBeNull();
+    // o tipo sem degraus segue com 4
+    expect([acertosDoNivel(iniciarAutomatico(["peca"])), faltamParaSubir(iniciarAutomatico(["peca"]))]).toEqual([4, 4]);
+  });
+  it("lê o degrau gravado, e o progresso de antes dos degraus começa no 1", () => {
+    const e = iniciarAutomatico(["peca-detalhe"]);
+    expect(lerAutomatico({ ...e, facil: 3 })).toMatchObject({ nivel: 1, facil: 3 });
+    expect(degrauAtual(lerAutomatico({ ...e })!)).toEqual({ nivel: 1, facil: 1 });
+    expect(lerAutomatico({ ...e, facil: 9 })).not.toHaveProperty("facil");
+    // o degrau não vaza para os tipos sem ele
+    expect(degrauAtual(iniciarAutomatico(["peca"]))).toEqual({ nivel: 1 });
   });
 });

@@ -44,7 +44,7 @@ const tese: PerguntaTese = {
   aceitos: [["legitima defesa"]],
   artigos: ["art. 25 do CP"],
   valor: 1,
-  erradas: { artigos: [], teses: [] },
+  erradas: { codigos: [], artigos: [], dispositivos: [] },
 };
 
 const correcaoObjetiva: CorrecaoObjetiva = { formato: "objetiva", acertou: false, escolhida: "A", correta: "C" };

@@ -757,7 +757,7 @@ chamadas ("Ver provas →"); ▾ e ▴ nos blocos que abrem; ▶ no vídeo.
     de 340 px logo abaixo do link (camada 60, cantos de 14 px, sombra dos cartões flutuantes, surge em 0,14 s). Ele
     mostra, do navegador: os simulados feitos (com um anel em `--primary`), a média (verde ou vermelha pelo corte) com a
     tendência, o acerto no treino, a linha das últimas notas com o corte tracejado em `--accent`, as duas últimas
-    semanas de estudo (os tons do calendário), o ponto fraco da peça, a categoria que a pessoa mais erra e o artigo que
+    semanas de estudo (os tons do calendário), a frase do diagnóstico, a categoria que a pessoa mais erra e o artigo que
     mais erra, e o link "Ver tudo em Estatísticas". Fecha ao tirar o mouse (0,22 s), com o Esc e ao rolar. O conteúdo é
     carregado só na primeira vez; no toque, o link só navega.
 - **Botão "Aa":** 40 px, redondo, com "Aa" em Cormorant 700. Abre os modos de visualização (seção 17).
@@ -1027,11 +1027,34 @@ Três abas, com a escolhida no endereço (`#exames`, `#desempenho`, `#linha`). O
   O topo tem o medalhão, o grupo em maiúsculas na cor dele e o nome em Cormorant 1,55 rem. Embaixo, a lista "quando
   cabe, prazo, fundamento" e as vezes em que caiu.
 - **Meu desempenho:**
+  - a ordem: o período (uma linha, sem cartão), o painel, a semana, o percurso da peça, os recordes e badges, o índice
+    (chips que rolam até a seção), estude primeiro, os assuntos, a peça e as questões, as notas, o calendário de estudo, o
+    mapa dos simulados, peça por peça, o treino, os artigos que mais erra e a leitura. O que muda com um toque fica em cima;
+  - **o painel** (`Painel.tsx`, contas em `src/lib/estatisticas/diagnostico.ts`): cartão de cantos de 20 px em duas metades.
+    À esquerda, a frase em Cormorant ("Você acerta 93% dos endereçamentos, mas esquece 50% das teses subsidiárias."), o
+    acerto em `--ok` e o erro em `--bad`, os números de onde ela saiu e o botão dourado do treino daquela parte. À direita,
+    em `--surface-2`, o anel da média (208 px, traço de 14 px em `--primary`, o corte de 6,00 num risco) e "E se você…":
+    cada motivo de perda é um botão que soma no anel, em `--accent`, os pontos que ele tira. Cada parte precisa de 3 itens;
+    com menos, a frase traz a ressalva, e só com o treino ela começa por "No treino" e o anel mostra o acerto;
+  - **a semana** (`SuaSemana.tsx`): sete cartões de segunda a domingo, com as setas para as anteriores. Estudado, borda em
+    `--ok` e ✓; hoje, borda e brilho em `--primary`; sem estudo e a seguir, borda tracejada. Até 760 px vira uma faixa só
+    (o dia, o ✓ e a barra), com a linha "Hoje: …" embaixo;
+  - **o percurso da peça** (`TrilhaDaPeca.tsx`): do endereçamento ao fechamento, um círculo de 72 px por parte ligado ao
+    seguinte por um traço, com a porcentagem que vem inteira: `--ok` a partir de 75%, `--warn` a partir de 50%, `--bad`
+    abaixo; tracejado com menos de 3 itens. Embaixo do nome, quanto a parte custa por prova. Começa aberto na parte mais
+    fraca: a dica, a barra empilhada (inteiro em `--ok`, só parte em `--ok` claro, nada em `--bad` listrado, sempre nessa
+    ordem) e os itens que faltaram. Até 760 px, duas linhas de quatro;
+  - **recordes e badges** (`Badges.tsx`, regras em `src/lib/estatisticas/badges.ts`): as marcas em cartões com o valor em
+    `--accent-ink` (as quatro primeiras; as outras num botão) e doze badges de cinco níveis. O selo tem 24 pontas, o ícone
+    de traço no meio e o metal do nível, igual em todos os temas: Bronze `#b8703f`, Prata `#b9c3cf`, Ouro `#d69c45`,
+    Platina `#9fd3e6` e Grifo `#f5c542` com fundo vinho. Por conquistar, `--border` e `--surface-2`. Embaixo, o nível por
+    extenso, a barra e o que falta. O clique abre a escada dos cinco níveis, com a data de cada um. O nível conquistado não
+    se perde (`grifo:badges`), e o novo leva o selo "Novo!" por dois dias;
+  - **estude primeiro:** até três cartões numerados em Cormorant, com o quanto custa por prova e o link do treino daquilo;
+  - **os assuntos:** quadros com ✓, ~, ✗ ou ○ (domina, no caminho, erra mais do que acerta, não praticou), o acerto e em
+    quantos exames caiu. O clique abre o detalhe logo abaixo do quadro, com o botão do treino só daquele assunto;
   - gráfico das notas em SVG (230 px de altura): grade em `--border`, linha `--primary` de 2,5 px, pontos de 5 px
     (7 px no foco) verdes ou vermelhos, a linha de corte tracejada em `--accent` e a dica invertida acima do ponto;
-  - barras por parte da prova e por parte da peça, no degradê azul-ouro das notas;
-  - a ordem: os números, as notas, o calendário de estudo, o mapa dos simulados, peça por peça, o treino, onde a pessoa
-    ganha e perde pontos, os artigos que mais erra e a leitura;
   - o mapa dos simulados: quadrados de no mínimo 4,8 rem, com borda tracejada nos que faltam e o fundo verde a 12% ou
     vermelho a 9% nos feitos; o exame sorteado pisca como o exame procurado da lista;
   - a sugestão do próximo simulado numa caixa com borda esquerda de 3 px em `--accent` e fundo a 14%. A explicação (que

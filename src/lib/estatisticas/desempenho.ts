@@ -15,37 +15,6 @@ export interface Fracao {
   v: number;
 }
 
-/** As partes da tabela de pontos da peça, juntadas pelo que o aluno treina. */
-export type SecaoPeca = "enderecamento" | "preliminares" | "merito" | "pedidos" | "fechamento";
-export const SECOES_PECA: { id: SecaoPeca; nome: string }[] = [
-  { id: "enderecamento", nome: "Endereçamento e cabimento" },
-  { id: "preliminares", nome: "Preliminares" },
-  { id: "merito", nome: "Teses de mérito" },
-  { id: "pedidos", nome: "Pedidos" },
-  { id: "fechamento", nome: "Prazo e fechamento" },
-];
-
-const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-
-/**
- * Em que parte da peça fica um item: pela seção da tabela da FGV ("Endereçamento", "Pedidos"…) e, sem seção (ou com
- * uma seção que é o nome da peça inteira), pela descrição do item.
- */
-export function secaoDoItem(secao: string | undefined, descricao: string): SecaoPeca {
-  const s = semAcento(secao ?? "");
-  if (/endere|interposi|juntada|cabimento/.test(s)) return "enderecamento";
-  if (/prelimin/.test(s)) return "preliminares";
-  if (/pedido/.test(s)) return "pedidos";
-  if (/prazo|tempestiv|fechamento|estrutura/.test(s)) return "fechamento";
-  if (/merito|razo|fundament|teses|recursa|contrarraz/.test(s)) return "merito";
-  const d = semAcento(descricao);
-  if (/endere[cç]|interposi|^fundamento\b|cabimento|peti[cç][aã]o de juntada/.test(d)) return "enderecamento";
-  if (/prelimin/.test(d)) return "preliminares";
-  if (/^pedido|\bpedidos?\b/.test(d.slice(0, 40))) return "pedidos";
-  if (/^(prazo|data|tempestiv|fechamento|local|assinatura)|ultimo dia do prazo/.test(d)) return "fechamento";
-  return "merito";
-}
-
 export interface ResumoTentativa {
   id: string;
   exameId: string;
@@ -56,8 +25,6 @@ export interface ResumoTentativa {
   peca: Fracao;
   questoes: Fracao[];
   duracaoSeg: number;
-  /** a peça por partes da tabela */
-  secoes: Partial<Record<SecaoPeca, Fracao>>;
   /** a peça não é a cabível (na prova, receberia nota zero) */
   pecaInadequada: boolean;
 }
@@ -73,13 +40,6 @@ interface TentativaMinima {
 export function resumirTentativa(t: TentativaMinima): ResumoTentativa {
   const partes = t.resultado.partes;
   const peca = partes.find((p) => p.parte === "peca");
-  const secoes: Partial<Record<SecaoPeca, Fracao>> = {};
-  for (const it of peca?.itens ?? []) {
-    const s = secaoDoItem(it.secao, it.descricao);
-    const f = (secoes[s] ??= { o: 0, v: 0 });
-    f.o += it.obtido;
-    f.v += it.valor;
-  }
   return {
     id: t.id,
     exameId: t.exameId,
@@ -90,7 +50,6 @@ export function resumirTentativa(t: TentativaMinima): ResumoTentativa {
     peca: { o: peca?.obtido ?? 0, v: peca?.valor ?? 5 },
     questoes: partes.filter((p) => p.parte !== "peca").map((p) => ({ o: p.obtido, v: p.valor })),
     duracaoSeg: t.duracaoSeg,
-    secoes,
     pecaInadequada: peca?.aviso?.tipo === "inadequada",
   };
 }
@@ -112,16 +71,11 @@ export interface ResumoSimulados {
   /** a peça e as questões, somadas */
   peca: Fracao;
   questoes: Fracao;
-  /** cada questão pela posição (Questão 1, 2…) */
-  porQuestao: Fracao[];
-  secoes: { id: SecaoPeca; nome: string; f: Fracao }[];
 }
 
 export function resumoSimulados(rs: ResumoTentativa[]): ResumoSimulados {
   const ordem = [...rs].sort((a, b) => a.quando - b.quando);
   const media = (xs: ResumoTentativa[]) => xs.reduce((s, r) => s + r.total, 0) / xs.length;
-  const porQuestao: Fracao[] = [];
-  for (const r of rs) r.questoes.forEach((q, i) => (porQuestao[i] = somaFracoes([porQuestao[i] ?? { o: 0, v: 0 }, q])));
   const comTempo = rs.filter((r) => r.duracaoSeg > 0);
   return {
     n: rs.length,
@@ -132,8 +86,6 @@ export function resumoSimulados(rs: ResumoTentativa[]): ResumoSimulados {
     tempoMedioSeg: comTempo.length ? comTempo.reduce((s, r) => s + r.duracaoSeg, 0) / comTempo.length : null,
     peca: somaFracoes(rs.map((r) => r.peca)),
     questoes: somaFracoes(rs.flatMap((r) => r.questoes)),
-    porQuestao,
-    secoes: SECOES_PECA.map((s) => ({ ...s, f: somaFracoes(rs.map((r) => r.secoes[s.id] ?? { o: 0, v: 0 })) })).filter((s) => s.f.v > 0),
   };
 }
 
@@ -271,6 +223,21 @@ export function calendario(at: Atividade, tentativas: { quando: number; id?: str
     sequenciaAtual,
     maiorSequencia,
   };
+}
+
+/** A semana de segunda a domingo: a de hoje (`recuo` 0) ou uma anterior. Os dias depois de hoje vêm vazios. */
+export function semanaDe(cal: Calendario, recuo = 0): DiaCalendario[] {
+  const todos = cal.semanas.flat();
+  const hoje = todos.findIndex((d) => d.dia === cal.hoje);
+  const segunda = new Date(`${cal.hoje}T12:00:00`);
+  segunda.setDate(segunda.getDate() - ((segunda.getDay() + 6) % 7) - recuo * 7);
+  const inicio = hoje - ((new Date(`${cal.hoje}T12:00:00`).getDay() + 6) % 7) - recuo * 7;
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(segunda);
+    d.setDate(d.getDate() + i);
+    const dia = diaLocal(d);
+    return todos[inicio + i] ?? { dia, respostas: 0, acertos: 0, erros: 0, simulados: 0, tentativas: [], nivel: 0, futuro: dia > cal.hoje };
+  });
 }
 
 /** o que a sugestão lê de cada exame (as Estatísticas passam o ExameEstat inteiro; os Simulados, só isto) */

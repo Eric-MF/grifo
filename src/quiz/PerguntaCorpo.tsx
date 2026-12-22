@@ -18,12 +18,13 @@ import { nomeCategoria } from "./categorias";
 import { copiarTexto, textoParaCopiar, textoResposta } from "./copiar";
 import { LETRAS, type Letra, type Nivel, type Pergunta, type PerguntaObjetiva, type PerguntaPeca, type PerguntaTese } from "./types";
 import {
-  artigoNaFrase,
   corrigirObjetiva,
   corrigirResposta,
   corrigirTese,
   artigoFalado,
+  comandoDoArtigo,
   nomePeca,
+  pedeDaTese,
   pecasFaladas,
   previaDaPeca,
   previaDoFundamento,
@@ -34,7 +35,7 @@ import {
   type Respondida,
 } from "./verificar";
 import type { LeituraDaQuestao } from "./locutor";
-import { interpretarResposta } from "./voz";
+import { contextoDaTese, interpretarResposta } from "./voz";
 import styles from "./quiz.module.css";
 
 /** O que a questão fez com a frase dita (responder falando): o texto vai para a linha do microfone. */
@@ -280,7 +281,8 @@ function registrarArtigos(p: Pergunta, c: Correcao) {
     registrarErros(eventosDeDispositivos(p.resposta.fundamentos, acertouArtigo, "quiz", lex, { q: p.id }));
   } else if (p.formato === "tese" && c.formato === "tese") {
     // o artigo conta pelo que o nível pediu dele; sem ele (médio, fácil de tese), pelo acerto da questão
-    registrarErros(eventosDeDispositivos(p.artigos.slice(0, 1), (c.acertouArtigo ?? c.acertou) ? 1 : 0, "discursiva", lex, { q: p.id }));
+    const x = c.acertouTese === null ? undefined : c.acertouTese ? 1 : 0;
+    registrarErros(eventosDeDispositivos(p.artigos.slice(0, 1), (c.acertouArtigo ?? c.acertou) ? 1 : 0, "discursiva", lex, { q: p.id, x }));
   } else if (p.formato === "objetiva") {
     registrarErros(eventosDeDispositivos(p.dispositivos, c.acertou ? 1 : 0, "objetiva", lex, { q: p.id }));
   }
@@ -761,7 +763,7 @@ export function PerguntaCorpo({
 
   // Ordem das alternativas sorteada uma vez por pergunta: a tela e a cópia mostram a mesma ordem.
   const alts = useMemo(() => (pergunta.formato === "peca" && nivel === 1 ? alternativas(pergunta) : []), [pergunta, nivel]);
-  // a tese no fácil: o artigo da tese dada ou a tese do artigo dado, sorteado uma vez por pergunta
+  // a tese no fácil: o artigo dela e três errados do degrau da questão, sorteados uma vez por pergunta
   const facil = useMemo(() => (pergunta.formato === "tese" && nivel === 1 ? opcoesDaTese(pergunta) : null), [pergunta, nivel]);
   useEffect(() => {
     if (!aoOpcoes) return;
@@ -773,11 +775,11 @@ export function PerguntaCorpo({
   const comando =
     pergunta.formato === "peca" && nivel === 1
       ? pergunta.comando.replace(/ e o seu fundamento.*\?$/, "?")
-      : pergunta.formato === "tese" && facil
-        ? facil.modo === "artigo"
-          ? `Em que dispositivo se apoia esta tese: “${pergunta.tese}”?`
-          : `Que tese ${artigoNaFrase(pergunta.artigos[0]!)} fundamenta neste caso?`
-        : pergunta.comando;
+      : pergunta.formato !== "tese"
+        ? pergunta.comando
+        : facil || pedeDaTese(pergunta, nivel) === "artigo"
+          ? comandoDoArtigo(pergunta)
+          : pergunta.comando;
   // antes de responder, copia a questão; depois, a questão com a resposta no fim
   const copia = (r: Correcao | null) => textoParaCopiar(pergunta, nivel, comando, alts, facil?.opcoes ?? [], r ? textoResposta(pergunta, r) : undefined);
 
@@ -1091,20 +1093,25 @@ function CorpoTese({
   concluir: (c: Correcao, marcada?: number) => void;
   bloqueada: boolean;
   vozRef: RefObject<TratadorCorpo | null>;
-  /** respondendo falando: sem as caixas de digitar, a resposta dita (o ponto central e, no difícil, o artigo) */
+  /** respondendo falando: sem as caixas de digitar, a resposta dita (o ponto central, o artigo ou os dois) */
   falando: boolean;
 }) {
   const [tese, setTese] = useState("");
   const [artigo, setArtigo] = useState("");
+  // no médio, um campo só (o ponto central ou o artigo com a lei); no difícil, os dois, com o artigo inteiro
+  const pede = pedeDaTese(pergunta, nivel);
+  const comTese = pede !== "artigo";
+  const comArtigo = pede !== "tese";
+  const rotuloArtigo = nivel === 3 ? "Artigo (com parágrafo, inciso ou alínea)" : "O artigo da tese (artigo e lei)";
   const campoArtigo = useRef<HTMLTextAreaElement>(null);
   const id = useId();
-  const fundamento = useMemo(() => (nivel === 3 ? previaDoFundamento(artigo) : null), [artigo, nivel]);
+  const fundamento = useMemo(() => (comArtigo ? previaDoFundamento(artigo) : null), [artigo, comArtigo]);
   const responder = () => concluir(corrigirTese(pergunta, nivel, { tese, artigo }));
-  // responder falando: a fala preenche o ponto central (e, no difícil, o artigo); "responder" envia
+  // responder falando: a fala preenche o que a questão pede (o ponto central, o artigo ou os dois); "responder" envia
   useEffect(() => {
     if (nivel === 1 && facil) return;
     vozRef.current = (falas) => {
-      const a = interpretarResposta(falas, { tipo: "tese", comArtigo: nivel === 3, tese, artigo }, RECONHECER);
+      const a = interpretarResposta(falas, contextoDaTese(pede, tese, artigo), RECONHECER);
       if (!a) return null;
       if (a.tipo === "apagar") {
         if (a.campo !== "artigo") setTese("");
@@ -1117,14 +1124,14 @@ function CorpoTese({
       setTese(novaTese);
       setArtigo(novoArtigo);
       if (a.tipo === "enviar" || a.enviar) {
-        if (!novaTese.trim()) return { entendeu: true, texto: "Falta o ponto central: diga a tese." };
-        if (nivel === 3 && !novoArtigo.trim()) return { entendeu: true, texto: "Falta o artigo: diga o dispositivo." };
+        if (comTese && !novaTese.trim()) return { entendeu: true, texto: "Falta o ponto central: diga a tese." };
+        if (comArtigo && !novoArtigo.trim()) return { entendeu: true, texto: "Falta o artigo: diga o dispositivo." };
         concluir(corrigirTese(pergunta, nivel, { tese: novaTese, artigo: novoArtigo }));
         return { entendeu: true, texto: "Resposta enviada." };
       }
       return {
         entendeu: true,
-        texto: `Ponto central: ${novaTese || "—"}${nivel === 3 ? ` · Artigo: ${novoArtigo || "—"}` : ""}. Diga “responder” para enviar.`,
+        texto: `${[comTese && `Ponto central: ${novaTese || "—"}`, comArtigo && `Artigo: ${novoArtigo || "—"}`].filter(Boolean).join(" · ")}. Diga “responder” para enviar.`,
       };
     };
     return () => {
@@ -1142,7 +1149,7 @@ function CorpoTese({
             className={styles.alt}
             data-alt
             disabled={bloqueada}
-            {...alternativa(() => concluir(corrigirTese(pergunta, nivel, { alternativa: { modo: facil.modo, ...o } }), i))}
+            {...alternativa(() => concluir(corrigirTese(pergunta, nivel, { alternativa: o }), i))}
           >
             <span className={styles.altLetra}>{"ABCD"[i]}</span>
             {o.texto}
@@ -1155,11 +1162,11 @@ function CorpoTese({
     return (
       <RespostaDita
         linhas={[
-          { rotulo: "Ponto central", valor: tese, falta: "diga a tese em poucas palavras" },
-          ...(nivel === 3
+          ...(comTese ? [{ rotulo: "Ponto central", valor: tese, falta: "diga a tese em poucas palavras" }] : []),
+          ...(comArtigo
             ? [
                 {
-                  rotulo: "Artigo (com parágrafo, inciso ou alínea)",
+                  rotulo: rotuloArtigo,
                   valor: artigo,
                   falta: "diga o artigo e a lei",
                   aviso: fundamento?.semLei ? "falta a lei (diga, por exemplo, “do CP”)" : undefined,
@@ -1167,7 +1174,7 @@ function CorpoTese({
               ]
             : []),
         ]}
-        pronta={!!tese.trim() && (nivel === 2 || !!artigo.trim())}
+        pronta={(!comTese || !!tese.trim()) && (!comArtigo || !!artigo.trim())}
         responder={responder}
       />
     );
@@ -1179,29 +1186,31 @@ function CorpoTese({
         responder();
       }}
     >
-      <div className={styles.campo} data-campo>
-        <label>
-          <span>O ponto central da resposta</span>
-          <CampoLinha
-            value={tese}
-            onChange={setTese}
-            placeholder="em poucas palavras"
-            name="grifo-tese"
-            enterKeyHint={nivel === 3 ? "next" : "send"}
-            // no difícil, o Enter na tese vai para o artigo (sem ele, a resposta não vai)
-            aoEnter={(campo) => (nivel === 2 || artigo.trim() ? campo.form?.requestSubmit() : campoArtigo.current?.focus())}
-            required
-          />
-        </label>
-      </div>
-      {nivel === 3 && (
+      {comTese && (
         <div className={styles.campo} data-campo>
           <label>
-            <span>Artigo (com parágrafo, inciso ou alínea)</span>
+            <span>O ponto central da resposta</span>
+            <CampoLinha
+              value={tese}
+              onChange={setTese}
+              placeholder="em poucas palavras"
+              name="grifo-tese"
+              enterKeyHint={comArtigo ? "next" : "send"}
+              // no difícil, o Enter na tese vai para o artigo (sem ele, a resposta não vai)
+              aoEnter={(campo) => (!comArtigo || artigo.trim() ? campo.form?.requestSubmit() : campoArtigo.current?.focus())}
+              required
+            />
+          </label>
+        </div>
+      )}
+      {comArtigo && (
+        <div className={styles.campo} data-campo>
+          <label>
+            <span>{rotuloArtigo}</span>
             <CampoLinha
               value={artigo}
               onChange={setArtigo}
-              placeholder="ex.: art. 121, § 3º, do CP"
+              placeholder={nivel === 3 ? "ex.: art. 121, § 3º, do CP" : "ex.: art. 121 do CP"}
               ref={campoArtigo}
               name="grifo-artigo"
               enterKeyHint="send"
@@ -1217,7 +1226,7 @@ function CorpoTese({
                 {fundamento.semLei && " · falta a lei (ex.: CPP, CP, Lei 11.343)"}
               </>
             ) : artigo.trim() ? (
-              "Nenhum artigo reconhecido. Ex.: 121, § 3º, CP"
+              `Nenhum artigo reconhecido. Ex.: ${nivel === 3 ? "121, § 3º, CP" : "121, CP"}`
             ) : null}
           </Previa>
         </div>
@@ -1418,7 +1427,7 @@ function Retorno({ pergunta, res, nivel }: { pergunta: Pergunta; res: Correcao; 
       <p>
         <strong>{res.teseEsperada}</strong> — <Citado texto={res.artigoEsperado} />
       </p>
-      {!res.acertou && nivel > 1 && <SuaTese res={res} nivel={nivel} />}
+      {!res.acertou && nivel > 1 && <SuaTese res={res} />}
       <p className={styles.fbExp}>
         <strong>Padrão de respostas: </strong>
         <Citado texto={pergunta.explicacao} />
@@ -1427,19 +1436,21 @@ function Retorno({ pergunta, res, nivel }: { pergunta: Pergunta; res: Correcao; 
   );
 }
 
-/** O ponto central e o artigo que o aluno digitou, cada um com o certo ou o errado; o artigo errado, com o texto dele. */
-function SuaTese({ res, nivel }: { res: CorrecaoTese; nivel: Nivel }) {
+/** O que o aluno digitou (o ponto central, o artigo ou os dois), com o certo ou o errado; o artigo errado, com o texto dele. */
+function SuaTese({ res }: { res: CorrecaoTese }) {
   const r = res.respondida;
   return (
     <div className={styles.suaResposta}>
       <p className={styles.fbRotulo}>Sua resposta</p>
-      <p data-certo={res.acertouTese ? "1" : "0"}>
-        <span className={styles.marca} aria-label={res.acertouTese ? "ponto central certo" : "ponto central errado"}>
-          {res.acertouTese ? "✓" : "✗"}
-        </span>{" "}
-        “{r.tese}”
-      </p>
-      {nivel === 3 && r.artigo !== undefined && (
+      {res.acertouTese !== null && (
+        <p data-certo={res.acertouTese ? "1" : "0"}>
+          <span className={styles.marca} aria-label={res.acertouTese ? "ponto central certo" : "ponto central errado"}>
+            {res.acertouTese ? "✓" : "✗"}
+          </span>{" "}
+          “{r.tese}”
+        </p>
+      )}
+      {res.acertouArtigo !== null && r.artigo !== undefined && (
         <div data-certo={res.acertouArtigo ? "1" : "0"}>
           <p>
             <span className={styles.marca} aria-label={res.acertouArtigo ? "artigo certo" : "artigo errado"}>

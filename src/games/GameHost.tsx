@@ -1209,6 +1209,7 @@ export function GameHost({ slug, fundoCard }: { slug: string; fundoCard?: string
           // cada pergunta é uma tela nova (no treino da sala, a próxima entra no mesmo instante em que a anterior sai)
           key={quiz.seed}
           nivel={quiz.auto?.nivel ?? opcoes.nivel}
+          facil={quiz.auto?.facil}
           categorias={quiz.auto ? [quiz.auto.categoria] : (opcoes.categorias ?? CATEGORIAS_PADRAO)}
           titulo={quiz.titulo}
           subtitulo={quiz.auto ? `${quiz.subtitulo} · Automático: ${nomeCategoria(quiz.auto.categoria)}, ${NOME_NIVEL[quiz.auto.nivel]}${quiz.auto.recapitulacao ? " (revisão)" : ""}` : quiz.subtitulo}

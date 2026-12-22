@@ -80,7 +80,7 @@ describe("categorias e formatos novos", async () => {
   const pTese: PerguntaTese = {
     formato: "tese", id: "t-tese", categorias: ["peca-detalhe"], caso: "Caso.", enunciado: "Caso completo.", comando: "?", explicacao: "", fonte: "",
     tese: "Desclassificação para furto simples", aceitos: [["furto simples"]], artigos: ["art. 155, CP"], valor: 0.5,
-    erradas: { artigos: ["art. 157, CP", "art. 171, CP", "art. 180, CP"], teses: ["Legítima defesa", "Estado de necessidade", "Crime impossível"] },
+    erradas: { codigos: ["art. 386, III, CPP", "art. 5, LV, CRFB", "Súmula 444 STJ", "Súmula 611 STF"], artigos: ["art. 157, CP", "art. 171, CP", "art. 180, CP"], dispositivos: ["art. 154, CP", "art. 156, CP", "art. 153, CP"] },
   };
   const pObj: PerguntaObjetiva = {
     formato: "objetiva", id: "t-obj", categorias: ["objetiva"], caso: "", comando: "", explicacao: "", fonte: "", dispositivos: [],
@@ -88,12 +88,12 @@ describe("categorias e formatos novos", async () => {
   };
 
   it("tese no nível fácil é corrigida pela alternativa", () => {
-    expect(corrigirTese(pTese, 1, { alternativa: { modo: "artigo", texto: "art. 155 do CP", correta: true } })).toMatchObject({
+    expect(corrigirTese(pTese, 1, { alternativa: { texto: "art. 155 do CP", correta: true } })).toMatchObject({
       acertou: true,
       acertouArtigo: true,
       acertouTese: null,
     });
-    expect(corrigirTese(pTese, 1, { alternativa: { modo: "artigo", texto: "art. 157 do CP", correta: false } }).acertou).toBe(false);
+    expect(corrigirTese(pTese, 1, { alternativa: { texto: "art. 157 do CP", correta: false } }).acertou).toBe(false);
   });
 
   it("tese no nível médio: basta o ponto central", () => {
@@ -104,6 +104,35 @@ describe("categorias e formatos novos", async () => {
     });
     expect(corrigirTese(pTese, 2, { tese: "" }).acertou).toBe(false);
     expect(corrigirTese(pTese, 2, { tese: "legítima defesa" }).acertou).toBe(false);
+  });
+
+  it("no médio que pede o artigo, só ele conta, com a lei e sem exigir o parágrafo", () => {
+    const p: PerguntaTese = { ...pTese, artigos: ["art. 33, § 2º, c, CP"], noMedio: "artigo" };
+    expect(corrigirTese(p, 2, { artigo: "art. 33 do CP" })).toMatchObject({ acertou: true, acertouTese: null, acertouArtigo: true });
+    expect(corrigirTese(p, 2, { artigo: "33, § 2º, c, CP" }).acertou).toBe(true);
+    expect(corrigirTese(p, 2, { artigo: "art. 33" }).acertou).toBe(false);
+    const errada = corrigirTese(p, 2, { artigo: "art. 44 do CP" });
+    expect(errada).toMatchObject({ acertou: false, acertouTese: null, acertouArtigo: false });
+    expect(errada.respondida.tese).toBeUndefined();
+    expect(errada.respondida.artigos).toHaveLength(1);
+    // o difícil não muda: os dois, com o artigo inteiro
+    expect(corrigirTese(p, 3, { tese: "furto simples", artigo: "art. 33 do CP" })).toMatchObject({ acertou: false, acertouTese: true, acertouArtigo: false });
+  });
+
+  it("o que o médio pede e o degrau do fácil saem no sorteio, em “Por dentro da peça” e nas discursivas", async () => {
+    const { sortearForma } = await import("../src/quiz/banco.ts");
+    const { pedeDaTese, comandoDoArtigo } = await import("../src/quiz/verificar.ts");
+    const tese = sortearForma(pTese, { aleatorio: () => 0.2 }) as PerguntaTese;
+    const artigo = sortearForma(pTese, { aleatorio: () => 0.8 }) as PerguntaTese;
+    expect([pedeDaTese(tese, 2), pedeDaTese(artigo, 2), pedeDaTese(artigo, 3), pedeDaTese(pTese, 2)]).toEqual(["tese", "artigo", "ambos", "tese"]);
+    expect(sortearForma({ ...pTese, categorias: ["discursiva"] }, { aleatorio: () => 0.8 })).toMatchObject({ noMedio: "artigo", noFacil: 1 });
+    expect(sortearForma(pTese, { facil: 3 })).toMatchObject({ noFacil: 3 });
+    expect(sortearForma(pObj)).toBe(pObj);
+    expect(comandoDoArtigo(pTese)).toContain(pTese.tese);
+    for (let i = 0; i < 20; i++) {
+      expect(sortearPergunta({ categorias: ["peca-detalhe"], facil: 2 })).toMatchObject({ noFacil: 2 });
+      expect(sortearPergunta({ categorias: ["discursiva"] })).toHaveProperty("noMedio");
+    }
   });
 
   it("tese no nível difícil: o ponto central e o artigo", () => {
@@ -142,35 +171,19 @@ describe("opcoesDaTese", async () => {
   const p: PerguntaTese = {
     formato: "tese", id: "t-tese", categorias: ["peca-detalhe"], caso: "Caso.", enunciado: "Caso completo.", comando: "?", explicacao: "", fonte: "",
     tese: "Desclassificação para furto simples", aceitos: [["furto simples"]], artigos: ["art. 155, CP"], valor: 0.5,
-    erradas: { artigos: ["art. 157, CP", "art. 171, CP", "art. 180, CP"], teses: ["Legítima defesa", "Estado de necessidade", "Crime impossível"] },
+    erradas: { codigos: ["art. 386, III, CPP", "art. 5, LV, CRFB", "Súmula 444 STJ", "Súmula 611 STF"], artigos: ["art. 157, CP", "art. 171, CP", "art. 180, CP"], dispositivos: ["art. 154, CP", "art. 156, CP", "art. 153, CP"] },
   };
 
-  it("modo tese: a correta é a tese, com 4 opções", () => {
-    const o = opcoesDaTese(p, () => 0.1);
-    expect(o.modo).toBe("tese");
-    expect(o.opcoes).toHaveLength(4);
-    expect(o.opcoes.filter((x) => x.correta)).toHaveLength(1);
-    expect(o.opcoes.find((x) => x.correta)!.texto).toBe(p.tese);
-  });
-
-  it("modo artigo: a correta é o artigo legível, com 4 opções", () => {
-    const o = opcoesDaTese(p, () => 0.9);
-    expect(o.modo).toBe("artigo");
-    expect(o.opcoes).toHaveLength(4);
-    expect(o.opcoes.filter((x) => x.correta)).toHaveLength(1);
-    expect(o.opcoes.find((x) => x.correta)!.texto).toBe(artigoLegivel("art. 155, CP"));
-  });
-
-  it("o artigo entra na frase do fácil com o artigo definido e a preposição", async () => {
-    const { artigoNaFrase } = await import("../src/quiz/verificar.ts");
-    expect(artigoNaFrase("art. 20, § 3º, CP")).toBe("o art. 20, § 3º, do Código Penal");
-    expect(artigoNaFrase("art. 4, § 10-A, Lei 12.850")).toMatch(/^o art\. 4, § 10-A, da Lei /);
-    expect(artigoNaFrase("Súmula 545 STJ")).toBe("a Súmula 545 do STJ");
-  });
-
-  it("sem teses erradas suficientes, o modo é sempre artigo", () => {
-    const q = { ...p, erradas: { ...p.erradas, teses: ["Legítima defesa", "Estado de necessidade"] } };
-    for (let i = 0; i < 20; i++) expect(opcoesDaTese(q, () => 0.1).modo).toBe("artigo");
+  it("a correta é o artigo da tese, com três erradas do degrau da questão", () => {
+    for (const [sub, lista] of [[1, p.erradas.codigos], [2, p.erradas.artigos], [3, p.erradas.dispositivos]] as const) {
+      for (let i = 0; i < 20; i++) {
+        const { opcoes } = opcoesDaTese({ ...p, noFacil: sub });
+        expect(opcoes).toHaveLength(4);
+        expect(opcoes.filter((x) => x.correta).map((x) => x.texto)).toEqual([artigoLegivel("art. 155, CP")]);
+        const erradas = opcoes.filter((x) => !x.correta).map((x) => x.texto);
+        expect(lista.map(artigoLegivel)).toEqual(expect.arrayContaining(erradas));
+      }
+    }
   });
 });
 
@@ -181,7 +194,12 @@ describe("perguntas de itens das provas (content/perguntas/discursivas)", async 
   it.each(teses.map((p) => [p.id, p]))("%s: a tese e o artigo esperados passam", (_, p) => {
     expect(p.artigos.length).toBeGreaterThan(0);
     expect(corrigirTese(p, 2, { tese: p.tese }).acertou).toBe(true);
+    expect(corrigirTese({ ...p, noMedio: "artigo" }, 2, { artigo: artigoLegivel(p.artigos[0]!) }).acertou).toBe(true);
     expect(corrigirTese(p, 3, { tese: p.tese, artigo: artigoLegivel(p.artigos[0]!) }).acertou).toBe(true);
-    expect(opcoesDaTese(p).opcoes.filter((o) => o.correta)).toHaveLength(1);
+    for (const noFacil of [1, 2, 3] as const) {
+      const { opcoes } = opcoesDaTese({ ...p, noFacil });
+      expect(new Set(opcoes.map((o) => o.texto)).size).toBe(4);
+      expect(opcoes.filter((o) => o.correta)).toHaveLength(1);
+    }
   });
 });

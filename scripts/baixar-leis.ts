@@ -4,6 +4,7 @@
 //   node scripts/baixar-leis.ts             usa o cache em .cache/planalto/ quando existe
 //   node scripts/baixar-leis.ts --atualizar baixa tudo de novo
 //   node scripts/baixar-leis.ts --check     só compara com a coleta anterior e falha se a estrutura mudou demais
+//   node scripts/baixar-leis.ts lei-7960    só as leis dos ids dados (uma lei nova, sem tocar nas outras)
 //
 // Se o acesso direto falhar, usa o proxy PJE_PROXY de ../.env (via Playwright).
 import { createHash } from "node:crypto";
@@ -19,6 +20,7 @@ const CACHE = join(ROOT, ".cache", "planalto");
 const OUT = join(ROOT, "content", "leis-texto");
 const ARQ_ALTERADORAS = join(ROOT, "content", "leis-alteradoras.yaml");
 const args = new Set(process.argv.slice(2));
+const ids = [...args].filter((a) => !a.startsWith("--"));
 const atualizar = args.has("--atualizar");
 const soChecar = args.has("--check");
 const PAUSA_MS = 400;
@@ -93,10 +95,14 @@ interface LeiTexto {
 }
 
 const leis = LeisSchema.parse(parse(readFileSync(join(ROOT, "content/leis.yaml"), "utf8")));
-const alvo = Object.entries(leis.diplomas).filter(([, d]) => d.ler && d.planalto);
+const alvo = Object.entries(leis.diplomas).filter(([id, d]) => d.ler && d.planalto && (!ids.length || ids.includes(id)));
+const foraDoLeitor = ids.filter((id) => !alvo.some(([a]) => a === id));
+if (foraDoLeitor.length) throw new Error(`fora de content/leis.yaml, ou sem \`ler: true\` e \`planalto\`: ${foraDoLeitor.join(", ")}`);
 mkdirSync(OUT, { recursive: true });
 
-const relatorio: Record<string, unknown> = {};
+const ARQ_RELATORIO = join(OUT, "_relatorio.json");
+// com ids, o relatório das outras leis continua como estava
+const relatorio: Record<string, unknown> = ids.length && existsSync(ARQ_RELATORIO) ? JSON.parse(readFileSync(ARQ_RELATORIO, "utf8")) : {};
 const falhas: string[] = [];
 const alteradoras = new Map<string, string>(); // lei → URL absoluta da página
 
@@ -126,7 +132,7 @@ for (const [id, d] of alvo) {
 }
 
 if (!soChecar) {
-  writeFileSync(join(OUT, "_relatorio.json"), JSON.stringify(relatorio, null, 1) + "\n");
+  writeFileSync(ARQ_RELATORIO, JSON.stringify(relatorio, null, 1) + "\n");
 
   // Datas das leis alteradoras; entradas com `manual: true` não são tocadas.
   type Entrada = DatasLei & { url?: string; manual?: boolean; nota?: string };
