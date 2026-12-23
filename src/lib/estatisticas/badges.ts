@@ -29,23 +29,25 @@ interface DefBadge {
   /** o que vem depois do número, no singular e no plural: "1 exame", "29 de 30 dias seguidos" */
   unidade: readonly [string, string];
   metas: readonly [number, number, number, number, number];
+  /** o que mostrar enquanto a conta está em zero */
+  comeco: string;
   acao: { texto: string; href: string };
   nota?: true;
 }
 
 export const BADGES: readonly DefBadge[] = [
-  { id: "em-dia", nome: "Em dia", conta: "Dias seguidos com alguma resposta ou simulado.", unidade: ["dia seguido", "dias seguidos"], metas: [3, 7, 15, 30, 60], acao: { texto: "Treinar hoje", href: "/treino/" } },
-  { id: "nota-alta", nome: "Nota alta", conta: "A sua melhor nota num simulado.", unidade: ["na nota", "na nota"], metas: [6, 7, 8, 9, 10], nota: true, acao: { texto: "Fazer um simulado", href: "/simulados/" } },
-  { id: "sem-errar", nome: "Sem errar", conta: "Respostas certas em sequência, sem nenhum erro no meio.", unidade: ["acerto seguido", "acertos seguidos"], metas: [5, 10, 20, 35, 50], acao: { texto: "Treinar", href: "/treino/" } },
-  { id: "mao-na-massa", nome: "Mão na massa", conta: "Perguntas respondidas no treino e nos jogos.", unidade: ["resposta", "respostas"], metas: [50, 250, 1000, 2500, 5000], acao: { texto: "Treinar", href: "/treino/" } },
-  { id: "prova-completa", nome: "Prova completa", conta: "Exames diferentes feitos no simulado.", unidade: ["exame", "exames"], metas: [1, 5, 10, 20, 40], acao: { texto: "Escolher um exame", href: "/simulados/" } },
-  { id: "na-nota", nome: "Na nota", conta: "Exames diferentes com nota de aprovação, 6,00 ou mais.", unidade: ["aprovação", "aprovações"], metas: [1, 3, 5, 10, 20], acao: { texto: "Fazer um simulado", href: "/simulados/" } },
-  { id: "peca-dominada", nome: "Peça dominada", conta: "Partes da peça em que 75% dos itens vêm inteiros (com 3 itens ou mais).", unidade: ["parte da peça", "partes da peça"], metas: [1, 3, 5, 7, 8], acao: { texto: "Treinar por dentro da peça", href: "/treino/?tipo=peca-detalhe" } },
-  { id: "assuntos-na-mao", nome: "Assuntos na mão", conta: "Assuntos com 75% de acerto ou mais (com 3 respostas ou mais).", unidade: ["assunto", "assuntos"], metas: [3, 8, 15, 25, 40], acao: { texto: "Treinar questões discursivas", href: "/treino/?tipo=discursiva" } },
-  { id: "peca-forte", nome: "Peça forte", conta: "Os pontos da sua melhor peça, de 5,00. A peça errada não conta.", unidade: ["na peça", "na peça"], metas: [3, 3.5, 4, 4.5, 5], nota: true, acao: { texto: "Fazer um simulado", href: "/simulados/" } },
-  { id: "pontos-num-treino", nome: "Pontos num treino", conta: "O seu maior recorde de pontos num treino só.", unidade: ["ponto", "pontos"], metas: [1000, 3000, 10_000, 25_000, 50_000], acao: { texto: "Treinar", href: "/treino/" } },
-  { id: "leitor-da-lei", nome: "Leitor da lei", conta: "Artigos e súmulas lidos no Vade Mecum.", unidade: ["artigo lido", "artigos lidos"], metas: [50, 200, 500, 1000, 2000], acao: { texto: "Abrir o Vade Mecum", href: "/leis/" } },
-  { id: "nos-jogos", nome: "Nos jogos", conta: "A Experiência somada em todos os jogos.", unidade: ["de Experiência", "de Experiência"], metas: [100, 500, 1500, 5000, 20_000], acao: { texto: "Jogar", href: "/jogos/" } },
+  { id: "em-dia", nome: "Em dia", conta: "Dias seguidos com alguma resposta ou simulado.", unidade: ["dia seguido", "dias seguidos"], metas: [3, 7, 15, 30, 60], comeco: "Responda uma pergunta para começar", acao: { texto: "Treinar hoje", href: "/treino/" } },
+  { id: "nota-alta", nome: "Nota alta", conta: "A sua melhor nota num simulado.", unidade: ["na nota", "na nota"], metas: [6, 7, 8, 9, 10], comeco: "Faça um simulado para começar", nota: true, acao: { texto: "Fazer um simulado", href: "/simulados/" } },
+  { id: "mao-na-massa", nome: "Mão na massa", conta: "Perguntas respondidas no treino e nos jogos.", unidade: ["resposta", "respostas"], metas: [50, 250, 1000, 2500, 5000], comeco: "Responda uma pergunta para começar", acao: { texto: "Treinar", href: "/treino/" } },
+  { id: "sem-errar", nome: "Sem errar", conta: "Respostas certas em sequência, sem nenhum erro no meio.", unidade: ["acerto seguido", "acertos seguidos"], metas: [5, 10, 20, 35, 50], comeco: "Acerte uma pergunta para começar", acao: { texto: "Treinar", href: "/treino/" } },
+  { id: "prova-completa", nome: "Prova completa", conta: "Exames diferentes feitos no simulado.", unidade: ["simulado", "simulados"], metas: [1, 5, 10, 20, 40], comeco: "Faça um simulado para começar", acao: { texto: "Escolher um exame", href: "/simulados/" } },
+  { id: "na-nota", nome: "Na nota", conta: "Exames diferentes com nota de aprovação, 6,00 ou mais.", unidade: ["aprovação", "aprovações"], metas: [1, 3, 5, 10, 20], comeco: "Tire 6,00 num simulado para começar", acao: { texto: "Fazer um simulado", href: "/simulados/" } },
+  { id: "peca-dominada", nome: "Peça dominada", conta: "Partes da peça em que 75% dos itens vêm inteiros (com 3 itens ou mais).", unidade: ["parte", "partes"], metas: [1, 3, 5, 7, 8], comeco: "Domine uma parte da peça para começar", acao: { texto: "Treinar por dentro da peça", href: "/treino/?tipo=peca-detalhe" } },
+  { id: "assuntos-na-mao", nome: "Assuntos na mão", conta: "Assuntos com 75% de acerto ou mais (com 3 respostas ou mais).", unidade: ["assunto", "assuntos"], metas: [3, 8, 15, 25, 40], comeco: "Domine um assunto para começar", acao: { texto: "Treinar questões discursivas", href: "/treino/?tipo=discursiva" } },
+  { id: "peca-forte", nome: "Peça forte", conta: "Os pontos da sua melhor peça, de 5,00. A peça errada não conta.", unidade: ["na peça", "na peça"], metas: [3, 3.5, 4, 4.5, 5], comeco: "Faça um simulado para começar", nota: true, acao: { texto: "Fazer um simulado", href: "/simulados/" } },
+  { id: "pontos-num-treino", nome: "Pontos num treino", conta: "O seu maior recorde de pontos num treino só.", unidade: ["ponto", "pontos"], metas: [1000, 3000, 10_000, 25_000, 50_000], comeco: "Faça um treino para começar", acao: { texto: "Treinar", href: "/treino/" } },
+  { id: "leitor-da-lei", nome: "Leitor da lei", conta: "Artigos e súmulas lidos no Vade Mecum.", unidade: ["artigo lido", "artigos lidos"], metas: [50, 200, 500, 1000, 2000], comeco: "Leia um artigo para começar", acao: { texto: "Abrir o Vade Mecum", href: "/leis/" } },
+  { id: "nos-jogos", nome: "Nos jogos", conta: "A Experiência somada em todos os jogos.", unidade: ["de Experiência", "de Experiência"], metas: [100, 500, 1500, 5000, 20_000], comeco: "Jogue uma partida para começar", acao: { texto: "Jogar", href: "/jogos/" } },
 ];
 
 /** O valor de cada badge; nas sequências, também a que está correndo agora (é dela que a próxima meta depende). */
@@ -65,6 +67,8 @@ export interface Badge extends DefBadge {
   /** o que falta para o próximo nível: de 0 a 1, e por extenso ("29 de 30 dias seguidos") */
   progresso: number;
   texto: string;
+  /** quanto falta, por extenso ("falta 1 dia", "faltam 0,40 ponto"); vazio no nível máximo */
+  falta: string;
 }
 
 const NOVO_MS = 2 * 86_400_000;
@@ -72,6 +76,22 @@ export const valorDoBadge = (b: Pick<DefBadge, "nota">, n: number) => (b.nota ? 
 
 /** "30 dias seguidos", "1 exame", "8,00 na nota". */
 export const medidaDoBadge = (b: Pick<DefBadge, "nota" | "unidade">, n: number) => `${valorDoBadge(b, n)} ${b.unidade[Math.floor(n) === 1 ? 0 : 1]}`;
+
+/** "falta 1 dia", "faltam 3 simulados", "falta 0,90 ponto". */
+function quantoFalta(b: DefBadge, n: number) {
+  // a nota conta pontos, e abaixo de 2 o número pede o singular
+  const [um, varios] = b.nota ? ["ponto", "pontos"] : b.unidade.map((u) => u.replace(/ seguidos?$/, ""));
+  return n < 2 ? `falta ${valorDoBadge(b, n)} ${um}` : `faltam ${valorDoBadge(b, n)} ${varios}`;
+}
+/** A linha do cartão: o que falta quando é quase nada, a melhor nota com a próxima meta, ou a conta ("8 de 10 simulados"). */
+function linhaDo(b: DefBadge, nivel: NivelBadge, melhor: number, corrente: number, meta: number) {
+  if (melhor <= 0 && nivel === 0) return b.comeco;
+  const proximo = NOME_BADGE[(nivel + 1) as NivelBadge];
+  if (b.id === "nota-alta") return `Melhor nota ${fmtNota(melhor)}. ${proximo} com ${fmtNota(meta)}`;
+  const resta = meta - Math.floor(corrente);
+  if (!b.nota && corrente / meta >= 0.95) return `${resta < 2 ? "Falta" : "Faltam"} ${medidaDoBadge(b, resta)} para ${proximo}`;
+  return `${valorDoBadge(b, corrente)} de ${medidaDoBadge(b, meta)}`;
+}
 
 export const lerBadges = (salvo: unknown): BadgesGuardados | null => {
   if (!salvo || typeof salvo !== "object") return null;
@@ -112,7 +132,8 @@ export function montarBadges(valores: ValoresBadges, guardados: BadgesGuardados 
       novo: ultimo > 0 && agora - ultimo < NOVO_MS,
       melhor,
       progresso: meta === undefined ? 1 : Math.min(1, Math.max(0, corrente / meta)),
-      texto: meta === undefined ? `${medidaDoBadge(b, melhor)}: nível máximo` : `${valorDoBadge(b, Math.min(corrente, meta))} de ${medidaDoBadge(b, meta)}`,
+      texto: meta === undefined ? `${medidaDoBadge(b, melhor)}: nível máximo` : linhaDo(b, nivel, melhor, Math.min(corrente, meta), meta),
+      falta: meta === undefined ? "" : quantoFalta(b, b.nota ? Math.max(0, meta - corrente) : Math.max(0, meta - Math.floor(corrente))),
     };
   });
   return { badges, mudou: mudou ? novos : null };

@@ -62,7 +62,7 @@ function linhaDoDispositivo(a: ArtigoTexto, disp: string): string {
   if (a[3]) return linhas[Math.max(0, linhas.findIndex((_, j) => dispDaLinha(a, j) === disp))] ?? "";
   let k = 0;
   for (const p of disp.split(".").slice(1)) {
-    const inicio = p === "pu" ? /^Parágrafo único/i : p.startsWith("p") ? new RegExp(`^§\\s*${p.slice(1).replace(/-.*/, "")}\\D`) : p.startsWith("i") ? new RegExp(`^${romano(Number(p.slice(1).replace(/-.*/, "")))}\\b`) : new RegExp(`^${p.slice(1)}\\)`);
+    const inicio = p === "pu" ? /^Parágrafo único/i : p.startsWith("p") ? new RegExp(`^(?:§\\s*)?${p.slice(1).replace(/-.*/, "")}\\D`) : p.startsWith("i") ? new RegExp(`^${romano(Number(p.slice(1).replace(/-.*/, "")))}\\b`) : new RegExp(`^${p.slice(1)}\\)`);
     const achou = linhas.findIndex((l, j) => j >= k && inicio.test(l));
     if (achou < 0) return linhas[0] ?? "";
     k = achou;

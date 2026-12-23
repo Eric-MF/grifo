@@ -10,7 +10,7 @@ import { createPortal } from "react-dom";
 import { RotuloComIndicador } from "./IndicadorNavegacao";
 import styles from "./ResumoDesempenho.module.css";
 
-export type TipoResumo = "provas" | "simulados" | "estatisticas" | "leis" | "jogos" | "curso";
+export type TipoResumo = "provas" | "simulados" | "cronograma" | "estatisticas" | "leis" | "jogos" | "curso";
 export interface PropsResumo {
   onSair: () => void;
   totalSimulados: number;
@@ -19,6 +19,7 @@ export interface PropsResumo {
 const RESUMOS: Record<TipoResumo, { componente: ComponentType<PropsResumo>; rotulo: string }> = {
   provas: { componente: lazy(() => import("./resumos/ResumoProvas")), rotulo: "Resumo das provas" },
   simulados: { componente: lazy(() => import("./resumos/ResumoSimulados")), rotulo: "Resumo dos seus simulados" },
+  cronograma: { componente: lazy(() => import("./resumos/ResumoCronograma")), rotulo: "Resumo do seu cronograma" },
   estatisticas: { componente: lazy(() => import("./ResumoDesempenho")), rotulo: "Resumo do seu desempenho" },
   leis: { componente: lazy(() => import("./resumos/ResumoLeis")), rotulo: "Resumo do Vade Mecum" },
   jogos: { componente: lazy(() => import("./resumos/ResumoJogos")), rotulo: "Resumo dos jogos" },

@@ -45,6 +45,16 @@ describe("badges", () => {
     expect(maisPerto(r.badges)!.id).toBe("peca-forte");
     expect(maisPerto(montarBadges(zero, {}, AGORA).badges)).toBeNull();
   });
+  it("diz o que falta quando é quase nada, a melhor nota com a próxima meta e, no zero, por onde começar", () => {
+    const r = montarBadges({ ...zero, "em-dia": { melhor: 29, agora: 29 }, "nota-alta": 8.1, "prova-completa": 8, "peca-dominada": 2, "mao-na-massa": 998 }, {}, AGORA);
+    expect(doId(r, "em-dia")).toMatchObject({ texto: "Falta 1 dia seguido para Platina", falta: "falta 1 dia" });
+    expect(doId(r, "mao-na-massa")).toMatchObject({ texto: "Faltam 2 respostas para Ouro", falta: "faltam 2 respostas" });
+    expect(doId(r, "nota-alta")).toMatchObject({ texto: "Melhor nota 8,10. Platina com 9,00", falta: "falta 0,90 ponto" });
+    expect(doId(r, "prova-completa")).toMatchObject({ texto: "8 de 10 simulados", falta: "faltam 2 simulados" });
+    expect(doId(r, "peca-dominada").texto).toBe("2 de 3 partes");
+    expect(doId(r, "nos-jogos").texto).toBe("Jogue uma partida para começar");
+    for (const b of montarBadges(zero, {}, AGORA).badges) expect(b.texto).toMatch(/ para começar$/);
+  });
   it("lê só o que tem a forma certa", () => {
     expect(lerBadges(null)).toBeNull();
     expect(lerBadges({ "em-dia": [1, "x", -3, 2], outro: [1], "na-nota": "3" })).toEqual({ "em-dia": [1, 2] });

@@ -1,0 +1,155 @@
+# O que o Cronograma (/cronograma/) usa para montar o plano de estudos. As datas dos exames ficam em "exames": quando o
+# edital sair (ou o calendário mudar), corrija aqui. Depois do último exame da lista, o site estima as datas pelo
+# intervalo dos exames anteriores (src/lib/cronograma/exames.ts).
+#   situacao: edital (a data está no edital publicado) ou calendario (só no calendário da OAB, que pode mudar)
+exames:
+  - numero: 48
+    primeira_fase: 2027-01-10
+    segunda_fase: 2027-02-28
+    situacao: edital
+    fonte: https://oab.fgv.br/arq/651/579325_48%20eou.%20edital%20de%20abertura.%2021.09.2026.%20atualizado..pdf
+  - numero: 49
+    primeira_fase: 2027-05-09
+    segunda_fase: 2027-07-04
+    situacao: calendario
+    fonte: https://examedeordem.oab.org.br/Calendario
+  - numero: 50
+    primeira_fase: 2027-09-12
+    segunda_fase: 2027-10-31
+    situacao: calendario
+    fonte: https://examedeordem.oab.org.br/Calendario
+
+# Os vídeos longos do canal (content/videos-youtube.json, de scripts/videos-youtube.ts) entram sozinhos no plano, um por
+# bloco de estudo. Aqui vai só o que o feed do YouTube não diz: a duração em minutos e a peça de que o vídeo trata (sem
+# peça, o vídeo é geral e vem no começo, nesta ordem).
+videos:
+  1ckwbklt168: { minutos: 8 } # Como HACKEAR a OAB (7min03)
+  lF-5BTbRsx8: { minutos: 4 } # O maior erro na hora de escolher a peça (3min05)
+
+# O que ler no Vade Mecum em cada peça. "art" é a âncora do leitor (5.i61 = art. 5º, LXI).
+# A ordem das peças é a do processo: é a ordem da primeira passada do plano.
+pecas:
+  relaxamento-prisao:
+    curto: Relaxamento
+    leituras:
+      - { texto: "CF, art. 5º, LXI a LXVI", lei: cf, art: "5.i61" }
+      - { texto: "CPP, arts. 301 a 310", lei: cpp, art: "301" }
+  queixa-crime:
+    curto: Queixa-Crime
+    leituras:
+      - { texto: "CPP, arts. 30 a 45", lei: cpp, art: "30" }
+      - { texto: "CP, arts. 100 a 106", lei: cp, art: "100" }
+  resposta-acusacao:
+    curto: Resposta
+    leituras:
+      - { texto: "CPP, arts. 394 a 397", lei: cpp, art: "394" }
+      - { texto: "CPP, art. 395", lei: cpp, art: "395" }
+  memoriais:
+    curto: Memoriais
+    leituras:
+      - { texto: "CPP, arts. 403 e 404", lei: cpp, art: "403" }
+      - { texto: "CPP, arts. 386 e 387", lei: cpp, art: "386" }
+  apelacao:
+    curto: Apelação
+    leituras:
+      - { texto: "CPP, arts. 593 a 603", lei: cpp, art: "593" }
+      - { texto: "CPP, art. 386", lei: cpp, art: "386" }
+  contrarrazoes-apelacao:
+    curto: Contrarrazões
+    leituras:
+      - { texto: "CPP, arts. 600 e 601", lei: cpp, art: "600" }
+      - { texto: "CPP, art. 617", lei: cpp, art: "617" }
+  rese:
+    curto: RESE
+    leituras:
+      - { texto: "CPP, arts. 581 a 592", lei: cpp, art: "581" }
+      - { texto: "CPP, arts. 413 a 421", lei: cpp, art: "413" }
+  agravo-execucao:
+    curto: Agravo
+    leituras:
+      - { texto: "LEP, art. 197", lei: lep, art: "197" }
+      - { texto: "LEP, arts. 110 a 119", lei: lep, art: "110" }
+  revisao-criminal:
+    curto: Revisão
+    leituras:
+      - { texto: "CPP, arts. 621 a 631", lei: cpp, art: "621" }
+
+# As peças que ainda não caíram na FGV, numa leitura só: saber reconhecer.
+raras:
+  titulo: "Peças que nunca caíram"
+  leituras:
+    - { texto: "Habeas corpus: CPP, arts. 647 a 667", lei: cpp, art: "647" }
+    - { texto: "Embargos: CPP, arts. 382, 609, 619 e 620", lei: cpp, art: "619" }
+    - { texto: "Liberdade provisória: CPP, art. 321", lei: cpp, art: "321" }
+
+# Os temas da segunda passada: a leitura e os assuntos do treino (ids de src/lib/estatisticas/teses.ts). A ordem no plano é a
+# da prioridade: o que mais cai na prova e, com simulados ou treino feitos, o que a pessoa mais erra.
+temas:
+  - id: dosimetria
+    nome: Pena-base e dosimetria
+    leituras: [{ texto: "CP, arts. 59 a 68", lei: cp, art: "59" }]
+    assuntos: [dosimetria, atenuantes, reincidencia]
+  - id: regime
+    nome: Regime e penas alternativas
+    leituras: [{ texto: "CP, arts. 33 a 36", lei: cp, art: "33" }, { texto: "CP, arts. 43 a 48", lei: cp, art: "43" }]
+    assuntos: [regime, substituicao, sursis]
+  - id: nulidades
+    nome: Nulidades
+    leituras: [{ texto: "CPP, arts. 563 a 573", lei: cpp, art: "563" }]
+    assuntos: [nulidade, defesa-ampla, citacao]
+  - id: provas
+    nome: Provas
+    leituras: [{ texto: "CPP, arts. 155 a 158-F", lei: cpp, art: "155" }, { texto: "CPP, arts. 226 a 250", lei: cpp, art: "226" }]
+    assuntos: [prova, prova-ilicita]
+  - id: punibilidade
+    nome: Prescrição e extinção da punibilidade
+    leituras: [{ texto: "CP, arts. 107 a 119", lei: cp, art: "107" }]
+    assuntos: [prescricao, extincao, decadencia]
+  - id: juri
+    nome: Tribunal do Júri
+    leituras: [{ texto: "CPP, arts. 406 a 421", lei: cpp, art: "406" }, { texto: "CPP, arts. 472 a 493", lei: cpp, art: "472" }]
+    assuntos: [juri, impronuncia, absolvicao-sumaria]
+  - id: crime
+    nome: Teoria do crime
+    leituras: [{ texto: "CP, arts. 13 a 31", lei: cp, art: "13" }]
+    assuntos: [atipicidade, tentativa, legitima-defesa, erro, desistencia]
+  - id: patrimonio
+    nome: Crimes contra o patrimônio
+    leituras: [{ texto: "CP, arts. 155 a 183", lei: cp, art: "155" }]
+    assuntos: [desclassificacao, qualificadora, privilegio]
+  - id: execucao
+    nome: Execução penal
+    leituras: [{ texto: "LEP, arts. 50 a 60", lei: lep, art: "50" }, { texto: "LEP, arts. 126 a 146", lei: lep, art: "126" }]
+    assuntos: [progressao, falta-grave, remicao, livramento]
+  - id: drogas
+    nome: Lei de Drogas
+    leituras: [{ texto: "Lei 11.343, arts. 28 a 44", lei: lei-11343, art: "28" }]
+    assuntos: [drogas]
+  - id: concurso
+    nome: Concurso de crimes e de pessoas
+    leituras: [{ texto: "CP, arts. 69 a 76", lei: cp, art: "69" }, { texto: "CP, arts. 29 a 31", lei: cp, art: "29" }]
+    assuntos: [concurso, pessoas, consuncao]
+  - id: pessoa
+    nome: Crimes contra a pessoa
+    leituras: [{ texto: "CP, arts. 121 a 129", lei: cp, art: "121" }, { texto: "CP, arts. 138 a 145", lei: cp, art: "138" }]
+    assuntos: [tipificacao, nexo]
+  - id: juizados
+    nome: Juizados e acordos
+    leituras: [{ texto: "Lei 9.099, arts. 60 a 92", lei: lei-9099, art: "60" }, { texto: "CPP, art. 28-A", lei: cpp, art: "28-a" }]
+    assuntos: [suspensao-processo, transacao, anpp]
+  - id: prisao
+    nome: Prisões e cautelares
+    leituras: [{ texto: "CPP, arts. 311 a 321", lei: cpp, art: "311" }, { texto: "CPP, art. 282", lei: cpp, art: "282" }]
+    assuntos: [prisao]
+  - id: competencia
+    nome: Competência
+    leituras: [{ texto: "CPP, arts. 69 a 91", lei: cpp, art: "69" }, { texto: "CF, art. 109", lei: cf, art: "109" }]
+    assuntos: [competencia, incompetencia]
+  - id: domestica
+    nome: Violência doméstica
+    leituras: [{ texto: "Lei 11.340, arts. 5º a 7º", lei: lei-11340, art: "5" }, { texto: "Lei 11.340, arts. 16 a 24-A", lei: lei-11340, art: "16" }]
+    assuntos: [violencia-domestica]
+  - id: recursos
+    nome: Recursos e reformatio in pejus
+    leituras: [{ texto: "CPP, arts. 574 a 580", lei: cpp, art: "574" }, { texto: "CPP, arts. 609 a 618", lei: cpp, art: "609" }]
+    assuntos: [recursos, limites-recurso]

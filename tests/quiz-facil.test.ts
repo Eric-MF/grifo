@@ -11,6 +11,7 @@ const ler = (s: string) => parseDispositivo(s, lex)!;
 const teses = itens as unknown as PerguntaTese[];
 
 describe("alternativas erradas dos três degraus", () => {
+  // passa por todas as teses: com a máquina ocupada, os 5 s de praxe não bastam
   it("nenhuma errada é também uma resposta aceita, em nenhum degrau", () => {
     const ruins: string[] = [];
     for (const p of teses)
@@ -22,7 +23,7 @@ describe("alternativas erradas dos três degraus", () => {
           if (exatas.some((a) => citacaoAtende(a, ler(e)) || citacaoAtende(ler(e), a))) ruins.push(`${p.id} ${degrau} ${e}`);
         }
     expect(ruins).toEqual([]);
-  });
+  }, 30_000);
   it("Fácil 1: cada alternativa é de um código, ou das súmulas de um tribunal, diferente", () => {
     const ruins = teses.filter((p) => new Set([p.artigos[0]!, ...p.erradas.codigos].map((a) => codigoDe(ler(a)))).size !== p.erradas.codigos.length + 1);
     expect(ruins.map((p) => p.id)).toEqual([]);

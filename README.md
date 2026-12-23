@@ -75,6 +75,7 @@ Configuração, uma vez só:
 | `src/lib/correcao/` | normalização de texto, leitor de citações e corretor |
 | `src/lib/ia/` | correção por IA (chamadas direto do navegador) |
 | `src/lib/codigo/` | código de verificação (HMAC + dígito verificador ISO 7064) |
+| `src/lib/cronograma/` | plano de estudos até a prova (`plano.ts`), datas dos exames e a planilha .xlsx, montada no navegador |
 | `src/games/` | plataforma de jogos e o Flap Suitcase |
 | `src/quiz/` | banco de perguntas: geradores paramétricos e perguntas fixas |
 | `scripts/` | validação, transcrição de exames, PDFs, imagens e geradores de esqueleto |

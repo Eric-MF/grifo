@@ -750,7 +750,7 @@ chamadas ("Ver provas →"); ▾ e ▴ nos blocos que abrem; ▶ no vídeo.
   - Linha de 1 px embaixo.
   - A rolagem para âncoras deixa 5,5 rem de folga no alto (`scroll-padding-top`), para o título não ficar atrás dele.
 - **Marca:** o grifo (38 px) e "Grifo" em Cormorant 1,6 rem, à esquerda.
-- **Navegação:** Provas, Simulados, Estatísticas, Vade Mecum, Jogos e Curso.
+- **Navegação:** Provas, Simulados, Cronograma, Estatísticas, Vade Mecum, Jogos e Curso.
   - Links em pílula, peso 600, 0,95 rem; fundo `--surface-2` ao passar o mouse.
   - A faixa rola na horizontal, sem barra visível.
   - **Resumo do desempenho:** com o mouse por cima de "Estatísticas" (0,16 s) ou com o foco do teclado, abre um cartão
@@ -760,6 +760,8 @@ chamadas ("Ver provas →"); ▾ e ▴ nos blocos que abrem; ▶ no vídeo.
     semanas de estudo (os tons do calendário), a frase do diagnóstico, a categoria que a pessoa mais erra e o artigo que
     mais erra, e o link "Ver tudo em Estatísticas". Fecha ao tirar o mouse (0,22 s), com o Esc e ao rolar. O conteúdo é
     carregado só na primeira vez; no toque, o link só navega.
+  - **Resumo do cronograma:** o mesmo cartão em "Cronograma": os dias até a prova, a parte feita do plano, as atividades
+    atrasadas e as quatro primeiras de hoje, com o tempo de cada uma.
 - **Botão "Aa":** 40 px, redondo, com "Aa" em Cormorant 700. Abre os modos de visualização (seção 17).
 - **Celular:**
   - até 560 px, o nome "Grifo" some e os links encolhem;
@@ -1045,11 +1047,18 @@ Três abas, com a escolhida no endereço (`#exames`, `#desempenho`, `#linha`). O
     fraca: a dica, a barra empilhada (inteiro em `--ok`, só parte em `--ok` claro, nada em `--bad` listrado, sempre nessa
     ordem) e os itens que faltaram. Até 760 px, duas linhas de quatro;
   - **recordes e badges** (`Badges.tsx`, regras em `src/lib/estatisticas/badges.ts`): as marcas em cartões com o valor em
-    `--accent-ink` (as quatro primeiras; as outras num botão) e doze badges de cinco níveis. O selo tem 24 pontas, o ícone
-    de traço no meio e o metal do nível, igual em todos os temas: Bronze `#b8703f`, Prata `#b9c3cf`, Ouro `#d69c45`,
-    Platina `#9fd3e6` e Grifo `#f5c542` com fundo vinho. Por conquistar, `--border` e `--surface-2`. Embaixo, o nível por
-    extenso, a barra e o que falta. O clique abre a escada dos cinco níveis, com a data de cada um. O nível conquistado não
-    se perde (`grifo:badges`), e o novo leva o selo "Novo!" por dois dias;
+    `--accent-ink` (as quatro primeiras; as outras num botão); com página final ou correção, o cartão inteiro é o link, com
+    uma seta no canto. Doze badges de cinco níveis em 6 colunas (4 até 1080 px, 3 até 860 px, 2 no celular): a medalha, o
+    nome, a pílula do nível, a barra (com o brilho na ponta no tema escuro) e a linha do que falta, que vira "Falta 1 dia
+    seguido para Platina" quando é quase nada e "Jogue uma partida para começar" no zero. Tocar num badge abre embaixo os
+    cinco níveis dele. O nível conquistado não se perde (`grifo:badges`), e o novo leva o selo "Novo!" por dois dias;
+  - **as medalhas** (`Medalha.tsx`): **SVG dentro da página, sem nenhum arquivo de imagem**, numa grade de 640. Cada badge tem
+    a sua forma (estrela de 12 pontas, hexágonos, engrenagem, placa e escudo com louros, rosa dos ventos, selo ondulado,
+    selo de 16 pontas) e o seu ícone em relevo; de fora para dentro, o halo, a chapa, o aro, o campo, os louros e o ícone. O
+    nível só troca o metal: as variáveis `--m-*` de `badges.module.css`, uma lista por nível (bronze, prata, ouro, a platina
+    azul-gelo, e o Grifo em ouro com esmalte bordô). As pontas têm uma face clara e uma escura, com a luz do alto. O metal é o
+    mesmo em todos os temas; mudam "Por conquistar" (ardósia apagada, sem halo), o contorno da prata e da platina no fundo
+    claro e as cores da pílula, com 4,5 ou mais de contraste. Na escada dos níveis, a medalha tem 4 rem, sem halo nem sombra;
   - **estude primeiro:** até três cartões numerados em Cormorant, com o quanto custa por prova e o link do treino daquilo;
   - **os assuntos:** quadros com ✓, ~, ✗ ou ○ (domina, no caminho, erra mais do que acerta, não praticou), o acerto e em
     quantos exames caiu. O clique abre o detalhe logo abaixo do quadro, com o botão do treino só daquele assunto;
@@ -1087,6 +1096,34 @@ Três abas, com a escolhida no endereço (`#exames`, `#desempenho`, `#linha`). O
     de 2,6 rem (cheio quando escolhido); o cartão tem a borda esquerda de 5 px na cor da época, o período em maiúsculas,
     o título em Cormorant 1,35 rem, o texto, o destaque com o link e "N provas de Penal no período": quadrados de 14 × 26
     px na cor da peça, links para a prova, com a dica. O marco escolhido no panorama pisca como o exame procurado.
+### 10.11 Cronograma (`/cronograma/`)
+
+As cores das peças são as do mosaico das estatísticas (3.12), sempre com o nome escrito; a cor nunca é a única pista.
+
+- **Alto:** à esquerda, o título em Cormorant, a contagem ("Faltam **68 dias** para a 2ª fase do 48º Exame", com o número em
+  `--peca-prisao`), a data com a fonte ("data do edital", "calendário da OAB, pode mudar" ou "previsão do Grifo") e os botões
+  Estudar agora, Personalizar e Baixar planilha. À direita, o cartão da avaliação: o anel com a parte feita, a frase da
+  situação, o botão redondo **Recalcular** (com brilho quando há atraso) e a conta de cada material.
+- **Personalizar:** cartão com a prova (rádios em cartões), o tempo de cada dia (ritmos prontos em pílulas e um seletor por
+  dia), os materiais, as peças e as folgas. A última linha diz o plano que sairia, antes de aplicar. Sem cronograma salvo,
+  ele já vem aberto, com a sugestão embaixo.
+- **Vistas:** controle segmentado de cinco opções, guardadas no endereço (`#semana`, `#mes`, `#colunas`, `#linha`,
+  `#lista`):
+  - **Semana:** sete cartões, um por dia; hoje tem a borda e o brilho em `--peca-prisao`; a peça e o simulado vão num bloco
+    da cor da peça. Até 1080 px os cartões se reorganizam; no celular, uma tira de dias escolhe um só;
+  - **Mês:** a grade do calendário, com as etiquetas na cor da peça; no celular, pontos, e o toque abre o dia;
+  - **Colunas:** uma coluna por semana, com rolagem horizontal e a borda esquerda na cor da peça do dia;
+  - **Linha:** as semanas em cartões, do começo ao dia da prova;
+  - **Lista:** só o que vem pela frente, com hoje primeiro.
+- **Atividade:** caixa de marcar, material com ícone e tempo, título com o link e o "…" (outro dia, trazer para hoje, tirar).
+  Com o mouse, também se arrasta para outro dia. Toda mudança de lugar mostra o aviso com "Desfazer" (12 s).
+- **Data nova:** se a data do exame escolhido mudar no site, uma faixa em `--warn` embaixo da contagem diz a nova e traz o
+  botão "Ajustar o cronograma".
+- **Planilha:** segue a página no tema escuro: fundo `07122B`, cartões `0D2038`, cabeçalho petróleo `1B4F66` e **ouro
+  `D69C45` no cabeçalho das colunas que a pessoa preenche**. Os títulos são em Georgia, e o resto em
+  Calibri: a planilha não leva fontes embutidas, e essas existem no Excel do Windows e do Mac.
+  Os links para fora são fórmulas, porque o LibreOffice pinta os links comuns de azul-escuro, ilegível nesse fundo.
+
 ---
 
 ## 11. Leitor de leis e Vade Mecum

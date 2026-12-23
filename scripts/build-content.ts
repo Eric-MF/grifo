@@ -9,6 +9,7 @@
 // reconhecíveis pelo parser, tipo de peça existente no catálogo e nenhum "TODO"
 // esquecido em valores (comentários YAML podem ter TODO à vontade).
 
+import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, watch, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -16,6 +17,7 @@ import { gerarTextosDasProvas } from "./textos-provas.ts";
 import { parse } from "yaml";
 import {
   ExameSchema,
+  CronogramaSchema,
   HistoricoSchema,
   LeisSchema,
   PecasCatalogoSchema,
@@ -45,7 +47,7 @@ import { aplicarVides, type GrupoVide, membrosSemDispositivo } from "../src/lib/
 import type { Remissivo, SumulasDoTribunal } from "../src/lib/leis/dados.ts";
 import type { EntradaGrifo } from "../src/lib/leis/grifos.ts";
 import { compilarGrifos, dispositivosCitados, problemasDaEntrada, rotuloDoDispositivo } from "../src/lib/leis/grifos-compilar.ts";
-import { assuntosNoTexto } from "../src/lib/estatisticas/teses.ts";
+import { ASSUNTOS, assuntosNoTexto } from "../src/lib/estatisticas/teses.ts";
 import { temaDaPergunta } from "../src/lib/estatisticas/temas.ts";
 import { montarErradas } from "../src/quiz/erradasDoFacil.ts";
 
@@ -249,6 +251,27 @@ function build(): boolean {
     for (const m of h.linha_do_tempo) {
       if (m.exame && !exames.some((ex) => ex.id === m.exame)) err("historico.yaml", `linha_do_tempo "${m.rotulo}": exame "${m.exame}" não existe`);
       if (m.ate && m.ate < m.de) err("historico.yaml", `linha_do_tempo "${m.rotulo}": "ate" (${m.ate}) vem antes de "de" (${m.de})`);
+    }
+  }
+
+  // ---------------- cronograma (calendário dos exames, vídeos e leituras) ----------------
+  const cronograma = CronogramaSchema.safeParse(readYaml(join(CONTENT, "cronograma.yaml")));
+  if (!cronograma.success) err("cronograma.yaml", cronograma.error.message);
+  else {
+    const c = cronograma.data;
+    c.exames.forEach((e, i) => {
+      if (e.primeira_fase >= e.segunda_fase) err("cronograma.yaml", `${e.numero}º exame: a 1ª fase vem depois da 2ª`);
+      if (i && c.exames[i - 1]!.segunda_fase >= e.primeira_fase) err("cronograma.yaml", `${e.numero}º exame: fora de ordem`);
+    });
+    for (const [tipo, p] of Object.entries(c.pecas)) if (!pecas.data[tipo]) err("cronograma.yaml", `peça "${tipo}" (${p.curto}) não existe em pecas.yaml`);
+    for (const v of Object.values(c.videos)) if (v.peca && !pecas.data[v.peca]) err("cronograma.yaml", `vídeo da peça "${v.peca}", que não existe em pecas.yaml`);
+    for (const t of c.temas) for (const a of t.assuntos) if (!ASSUNTOS.some((x) => x.id === a)) err("cronograma.yaml", `tema "${t.id}": o assunto "${a}" não existe em teses.ts`);
+    // cada leitura abre num artigo que existe no leitor
+    const ancoras = new Map<string, Set<string>>();
+    for (const l of [...Object.values(c.pecas), c.raras, ...c.temas].flatMap((x) => x.leituras)) {
+      const arq = join(CONTENT, "leis-texto", `${l.lei}.json`);
+      if (!ancoras.has(l.lei)) ancoras.set(l.lei, new Set(existsSync(arq) ? (JSON.parse(readFileSync(arq, "utf8")) as { blocos: Bloco[] }).blocos.filter((b) => !b.superada && b.disp).map((b) => b.disp!) : []));
+      if (!ancoras.get(l.lei)!.has(`art${l.art}`)) err("cronograma.yaml", `"${l.texto}": não há art${l.art} em ${l.lei}`);
     }
   }
 
@@ -558,6 +581,7 @@ function build(): boolean {
   writeFileSync(join(OUT, "leis.json"), JSON.stringify(leis.data));
   writeFileSync(join(OUT, "pecas.json"), JSON.stringify(pecas.data));
   writeFileSync(join(OUT, "historico.json"), JSON.stringify(historico?.success ? historico.data : { pecas_extras: {}, exames_antigos: [], linha_do_tempo: [] }));
+  if (cronograma.success) writeFileSync(join(OUT, "cronograma.json"), JSON.stringify(cronograma.data));
   // As pessoas das questões viram marcas ({p1}…), trocadas na tela por nomes da mitologia (src/quiz/nomes.ts)
   const nomesPessoas = NomesPessoasSchema.safeParse(readYaml(join(CONTENT, "nomes-pessoas.yaml")));
   const nomesMitologia = NomesMitologiaSchema.safeParse(readYaml(join(CONTENT, "nomes-mitologia.yaml")));
@@ -829,10 +853,28 @@ function report(errors: string[], warnings: string[]) {
 
 const ok = build();
 if (args.has("--watch")) {
+  // cada mudança roda num processo novo: o `npm run dev` fica dias no ar, e o código deste script (e das listas de
+  // src/lib que ele usa) muda nesse tempo; no mesmo processo, ele regravaria os arquivos no formato antigo
   let t: NodeJS.Timeout | undefined;
+  let rodando = false;
+  let denovo = false;
+  const gerar = () => {
+    if (rodando) {
+      denovo = true;
+      return;
+    }
+    rodando = true;
+    spawn(process.execPath, [import.meta.filename, "--quiet"], { stdio: "inherit", cwd: ROOT }).on("exit", () => {
+      rodando = false;
+      if (denovo) {
+        denovo = false;
+        gerar();
+      }
+    });
+  };
   watch(CONTENT, { recursive: true }, () => {
     clearTimeout(t);
-    t = setTimeout(() => build(), 200);
+    t = setTimeout(gerar, 200);
   });
   console.log("observando content/ …");
 } else if (!ok) process.exit(1);

@@ -49,7 +49,8 @@ describe("leiNaBusca — lista de súmulas junto de palavras", () => {
   it("não regride: lei de alias parcial e palavras que terminam igual", () => {
     expect(leiNaBusca("biblioteca")).toBeNull();
     expect(leiNaBusca("absolvição cpp")).toEqual({ lei: "cpp", resto: "absolvicao" });
-    expect(leiNaBusca("lcp absolvição")).toBeNull();
+    expect(leiNaBusca("lcp vias de fato")).toEqual({ lei: "lcp", resto: "vias de fato" });
+    expect(leiNaBusca("cpc absolvição")).toBeNull();
   });
 });
 

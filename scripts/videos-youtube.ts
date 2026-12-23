@@ -1,5 +1,6 @@
 // A lista de vídeos do canal dos jogos (CANAL_VIDEOS, em src/config/site.ts), pelo feed público do YouTube (os 15 mais
-// recentes, sem chave de API). Sai em content/videos-youtube.json: [{ id, titulo, publicado }].
+// recentes, sem chave de API). Sai em content/videos-youtube.json: [{ id, titulo, publicado, curto }]; "curto" marca os
+// Shorts, que o Cronograma deixa de fora. A duração não vem no feed: vai em content/cronograma.yaml ("videos").
 //   node scripts/videos-youtube.ts
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,6 +15,7 @@ const videos = [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map(([, e]) => (
   id: e!.match(/<yt:videoId>([^<]+)</)![1]!,
   titulo: desescapar(e!.match(/<title>([^<]*)</)?.[1] ?? ""),
   publicado: e!.match(/<published>([^<]+)</)?.[1]?.slice(0, 10) ?? "",
+  ...(/href="[^"]*\/shorts\//.test(e!) ? { curto: true } : {}),
 }));
 // o feed vazio é o canal ainda sem vídeos: a lista fica vazia, e o banner dos jogos não aparece
 if (!xml.includes("<feed")) throw new Error("o feed do canal não veio no formato esperado");

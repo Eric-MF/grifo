@@ -215,6 +215,24 @@ function rotulo(texto: string): { tipo: TipoBloco; rotulo: string; chave: string
   return null;
 }
 
+/** O artigo de outra lei transcrito no que a altera: logo depois do "passam a vigorar", com o número muito à frente. */
+function ehTranscrito(blocos: Bloco[], atual: string, novo: string): boolean {
+  const n = (d: string) => parseInt(d.replace(/^\D+/, ""), 10);
+  if (n(novo) - n(atual) < 50) return false;
+  return blocos.some((b) => b.tipo === "artigo" && b.disp === atual && /(passam?|vigorar[áã]o?)\b.*\b(vigorar|reda[çc][ãa]o)|seguintes? (reda[çc][ãa]o|artigos?)/i.test(b.texto));
+}
+
+/** O tratado: "ARTIGO 8" → art8; "2. Toda pessoa…" → o item 2, no lugar do parágrafo; as alíneas, como nas leis. */
+function rotuloDoTratado(texto: string): ReturnType<typeof rotulo> {
+  const a = /^ARTIGO (\d+)$/i.exec(texto);
+  if (a) return { tipo: "artigo", rotulo: `Artigo ${a[1]}`, chave: `art${a[1]}` };
+  const n = /^(\d+)\.\s/.exec(texto);
+  if (n) return { tipo: "paragrafo", rotulo: `${n[1]}.`, chave: `p${n[1]}` };
+  if (/^(PARTE|CAP[ÍI]TULO) [IVXL]+$|^Se[çc][ãa]o \d+/.test(texto)) return { tipo: "estrutura", rotulo: texto, chave: "" };
+  const r = rotulo(texto);
+  return r?.tipo === "alinea" ? r : null;
+}
+
 export function lerHtml(html: string): { blocos: Bloco[]; relatorio: Relatorio } {
   const raiz = parse(html) as unknown as No;
   const blocos: Bloco[] = [];
@@ -226,6 +244,10 @@ export function lerHtml(html: string): { blocos: Bloco[]; relatorio: Relatorio }
   let prefixo = "";
   // depois de "Brasília, <data>" vêm as assinaturas: não pertencem a nenhum artigo
   let fecho = false;
+  // dentro do texto de outra lei, transcrito por um artigo desta
+  let transcrito = false;
+  // o tratado no anexo do decreto que o promulga ("ARTIGO 8", o título na linha de baixo, itens "1.", "2.")
+  let tratado: "" | "titulo" | "corpo" | "estrutura" | "nada" = "";
 
   for (const p of paragrafos(raiz)) {
     const ps: Pedaco[] = [];
@@ -263,11 +285,36 @@ export function lerHtml(html: string): { blocos: Bloco[]; relatorio: Relatorio }
       continue;
     }
 
-    const r = rotulo(texto);
+    const r: ReturnType<typeof rotulo> = tratado ? rotuloDoTratado(texto) : rotulo(texto);
     const bloco: Bloco = { tipo: "texto", texto, superada, atos, ...(ancoras[0] ? { ancora: ancoras[0] } : {}) };
     // o título do ADCT (em maiúsculas; o do índice no topo da página não conta) abre uma nova numeração
     // e encerra o fecho da Constituição, que vem antes dele
-    if (art && /^ATO DAS DISPOSI[ÇC][ÕO]ES CONSTITUCIONAIS TRANSIT[ÓO]RIAS$/.test(texto)) {
+    if (/^ANEXO AO DECRETO QUE PROMULGA\b/.test(texto)) {
+      // os artigos do tratado é que são citados: os do decreto viram texto comum, para os números não se repetirem
+      for (const b of blocos) if (b.disp) { b.tipo = "texto"; delete b.disp; delete b.rotulo; delete b.ancora; }
+      tratado = "nada";
+      fecho = false;
+      art = par = inc = undefined;
+      bloco.tipo = "estrutura";
+    } else if (tratado && !r && (tratado === "titulo" || tratado === "estrutura") && texto.length <= 140 && !/[.;:]$/.test(texto)) {
+      // a linha de baixo de "ARTIGO 8" é a rubrica dele, e vem antes; a de "CAPÍTULO II", o nome do capítulo
+      if (tratado === "estrutura") bloco.tipo = "estrutura";
+      else {
+        bloco.tipo = "rubrica";
+        blocos.splice(blocos.length - 1, 0, bloco);
+        tratado = "corpo";
+        continue;
+      }
+    } else if (tratado && !r && (tratado === "titulo" || tratado === "corpo")) {
+      // o artigo sem itens: o texto continua a linha do número
+      const cabeca = blocos.at(-1)!;
+      const inicio = `${cabeca.texto}. `;
+      const links = linksDoTexto(ps, texto).map((l) => ({ ...l, ini: l.ini + inicio.length, fim: l.fim + inicio.length }));
+      cabeca.texto = inicio + texto;
+      if (links.length) cabeca.links = links;
+      tratado = "nada";
+      continue;
+    } else if (art && /^ATO DAS DISPOSI[ÇC][ÕO]ES CONSTITUCIONAIS TRANSIT[ÓO]RIAS$/.test(texto)) {
       prefixo = "adct-";
       fecho = false;
       art = par = inc = undefined;
@@ -277,11 +324,20 @@ export function lerHtml(html: string): { blocos: Bloco[]; relatorio: Relatorio }
       fecho = true;
     } else if (r?.tipo === "estrutura") {
       bloco.tipo = "estrutura";
+    } else if (art && r?.tipo === "artigo" && ehTranscrito(blocos, art, prefixo + r.chave)) {
+      // "O art. 497 do CPC passa a vigorar com a seguinte redação:": o artigo da outra lei é texto deste
+      bloco.disp = art;
+      transcrito = true;
+    } else if (transcrito && r && r.tipo !== "artigo") {
+      // os parágrafos e incisos transcritos com ele também não são desta lei
+      bloco.disp = art;
     } else if (r?.tipo === "artigo") {
       fecho = false;
+      transcrito = false;
       art = prefixo + r.chave;
       par = inc = undefined;
       Object.assign(bloco, { tipo: "artigo", rotulo: r.rotulo, disp: art });
+      if (tratado) bloco.texto = r.rotulo;
     } else if (r && art && r.tipo === "paragrafo") {
       par = `${art}.${r.chave}`;
       inc = undefined;
@@ -301,6 +357,7 @@ export function lerHtml(html: string): { blocos: Bloco[]; relatorio: Relatorio }
       const atual = [...blocos].reverse().find((b) => b.disp);
       if (art && atual?.disp) bloco.disp = atual.disp;
     }
+    if (tratado) tratado = bloco.tipo === "artigo" ? "titulo" : bloco.tipo === "estrutura" && r ? "estrutura" : "nada";
     const links = linksDoTexto(ps, bloco.texto);
     if (links.length) bloco.links = links;
     blocos.push(bloco);

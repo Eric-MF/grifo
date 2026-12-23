@@ -11,6 +11,7 @@ import styles from "./SiteHeader.module.css";
 const RESUMO_DO_LINK: Record<string, TipoResumo> = {
   "/provas/": "provas",
   "/simulados/": "simulados",
+  "/cronograma/": "cronograma",
   "/estatisticas/": "estatisticas",
   "/leis/": "leis",
   "/jogos/": "jogos",

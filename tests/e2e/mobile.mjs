@@ -4,7 +4,7 @@
 import { chromium, devices } from "playwright";
 
 const BASE = process.argv[2] ?? "http://localhost:3000";
-const PAGINAS = ["/", "/provas/", "/simulados/", "/simulados/32/", "/treino/", "/jogos/", "/jogos/flap-suitcase/", "/verificar/", "/estatisticas/", "/estatisticas/#desempenho", "/estatisticas/#linha"];
+const PAGINAS = ["/", "/provas/", "/simulados/", "/simulados/32/", "/treino/", "/jogos/", "/jogos/flap-suitcase/", "/verificar/", "/cronograma/", "/cronograma/#mes", "/cronograma/#colunas", "/cronograma/#linha", "/cronograma/#lista", "/estatisticas/", "/estatisticas/#desempenho", "/estatisticas/#linha"];
 const TEXTO = Array.from({ length: 14 }, (_, i) => `Parágrafo ${i + 1}: o examinando deve fundamentar a tese com a jurisprudência do STJ e com o dispositivo legal aplicável ao caso concreto.`).join("\n");
 
 const b = await chromium.launch();

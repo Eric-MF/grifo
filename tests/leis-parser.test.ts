@@ -133,3 +133,54 @@ describe("parser: anotações e o ponto final do parágrafo", () => {
     expect(texto("<p>§ 7o O disposto neste artigo aplica-se às hipóteses de prisão cautelar. .</p>")).toEqual(["§ 7o O disposto neste artigo aplica-se às hipóteses de prisão cautelar."]);
   });
 });
+
+describe("o tratado no anexo do decreto", () => {
+  const p = (t: string) => `<p>${t}</p>`;
+  const html = [
+    "Art. 1° A Convenção, apensa por cópia ao presente Decreto, deverá ser cumprida.",
+    "Brasília, 06 de novembro de 1992; 171° da Independência.",
+    "ANEXO AO DECRETO QUE PROMULGA A CONVENÇÃO AMERICANA SOBRE DIREITOS HUMANOS",
+    "CAPÍTULO II",
+    "Direitos Civis e Políticos",
+    "ARTIGO 3",
+    "Direito ao Reconhecimento da Personalidade Jurídica",
+    "Toda pessoa tem direito ao reconhecimento de sua personalidade jurídica.",
+    "ARTIGO 8",
+    "Garantias Judiciais",
+    "2. Toda pessoa acusada de delito tem as seguintes garantias mínimas:",
+    "g) direito de não ser obrigado a depor contra si mesma;",
+  ].map(p).join("");
+  const { blocos, relatorio } = lerHtml(html);
+  it("os artigos citados são os do tratado, não os do decreto", () => {
+    expect(relatorio.artigos).toEqual(["art3", "art8"]);
+    expect(blocos[0]).toMatchObject({ tipo: "texto" });
+    expect(blocos[0]).not.toHaveProperty("disp");
+  });
+  it("o título do artigo vem antes dele, e o texto sem itens continua a linha do número", () => {
+    const i = blocos.findIndex((b) => b.disp === "art3");
+    expect(blocos[i - 1]).toMatchObject({ tipo: "rubrica", texto: "Direito ao Reconhecimento da Personalidade Jurídica" });
+    expect(blocos[i]!.texto).toBe("Artigo 3. Toda pessoa tem direito ao reconhecimento de sua personalidade jurídica.");
+    expect(blocos[i - 2]).toMatchObject({ tipo: "estrutura", texto: "Direitos Civis e Políticos" });
+  });
+  it("o item numerado fica no lugar do parágrafo, com as alíneas dele", () => {
+    expect(blocos.slice(-2).map((b) => [b.tipo, b.disp])).toEqual([["paragrafo", "art8.p2"], ["alinea", "art8.p2.ag"]]);
+  });
+});
+
+describe("o artigo de outra lei transcrito no que a altera", () => {
+  const { blocos, relatorio } = lerHtml(
+    [
+      "Art. 24. O art. 288 do Código Penal passa a vigorar com a seguinte redação:",
+      "“Associação Criminosa",
+      "Art. 288. Associarem-se 3 (três) ou mais pessoas, para o fim específico de cometer crimes:",
+      "Parágrafo único. A pena aumenta-se até a metade se a associação é armada.” (NR)",
+      "Art. 25. O art. 342 passa a vigorar com a seguinte redação:",
+      "§ 1º Este parágrafo é do art. 25.",
+    ].map((t) => `<p>${t}</p>`).join(""),
+  );
+  it("é texto do artigo que altera, com os parágrafos dele", () => {
+    expect(relatorio.artigos).toEqual(["art24", "art25"]);
+    expect(blocos.filter((b) => b.disp === "art24").map((b) => b.tipo)).toEqual(["artigo", "texto", "texto", "texto"]);
+  });
+  it("e o artigo seguinte volta a contar", () => expect(blocos.at(-1)).toMatchObject({ tipo: "paragrafo", disp: "art25.p1" }));
+});

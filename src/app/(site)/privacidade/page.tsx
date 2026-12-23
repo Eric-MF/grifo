@@ -53,6 +53,7 @@ export default function Page() {
       <ul>
         <li>o progresso nos jogos, no treino e nos simulados, as respostas e as notas;</li>
         <li>as estatísticas e conquistas, as marcações e grifos nas leis e o ponto de leitura;</li>
+        <li>o seu cronograma de estudos: o dia da prova, o tempo de cada dia, as folgas e as atividades, com o que você escrever nelas;</li>
         <li>as preferências: tema, letra, voz, velocidade, microfone e afins;</li>
         <li>o apelido que você usa no jogo online e as chaves das 3 últimas salas em que esteve, para entrar de novo com um toque;</li>
         <li>a chave de API de inteligência artificial, apenas se você marcar “Lembrar a chave”;</li>
@@ -63,6 +64,10 @@ export default function Page() {
         que você entrar, ver <a href="#online">Jogo online</a>). Eles ficam até você apagá-los, aqui ou nas
         configurações do navegador (“Limpar dados do site”). Em computador compartilhado, quem usar o mesmo navegador verá o
         seu progresso.
+      </p>
+      <p>
+        A planilha do <Link href="/cronograma/">cronograma</Link> é montada no seu aparelho, com as datas, o que já foi feito e
+        as suas notas. Quem recebe o arquivo é só você: o que acontecer com ele depois depende de onde você o guardar.
       </p>
       <ApagarDados />
 

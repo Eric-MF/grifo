@@ -32,6 +32,7 @@ export const CURSO_ITENS = [
 export const NAV = [
   { href: "/provas/", label: "Provas" },
   { href: "/simulados/", label: "Simulados" },
+  { href: "/cronograma/", label: "Cronograma" },
   { href: "/estatisticas/", label: "Estatísticas" },
   { href: "/leis/", label: "Vade Mecum" },
   { href: "/jogos/", label: "Jogos" },
@@ -87,7 +88,7 @@ export type RedeSocial = (typeof REDES_SOCIAIS)[number]["rede"];
 /** Quem responde pelos dados pessoais do site (o controlador, na LGPD) e o canal dos pedidos de privacidade. */
 export const CONTROLADOR = { nome: "Eric Mussi Fernandes", email: "contatos.grifo@gmail.com" } as const;
 /** A data da versão da política de privacidade (/privacidade/). */
-export const PRIVACIDADE_ATUALIZADA = "2026-12-17";
+export const PRIVACIDADE_ATUALIZADA = "2026-12-23";
 
 /**
  * O Google Tag Manager do site. Só existe no domínio publicado (grifo.net.br): o servidor de desenvolvimento, os

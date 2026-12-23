@@ -243,6 +243,36 @@ export const HistoricoSchema = z.object({
 export type Historico = z.infer<typeof HistoricoSchema>;
 
 // ---------------------------------------------------------------------------
+// Cronograma (/cronograma/): o calendário dos próximos exames, os vídeos e o que ler em cada peça e em cada tema.
+// ---------------------------------------------------------------------------
+const DataISO = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const LeituraSchema = z.object({
+  texto: z.string(),
+  /** id da lei no leitor ("cpp") */
+  lei: z.string(),
+  /** a âncora, sem o "art" ("593", "5.i61", "28-a") */
+  art: z.string(),
+});
+export const CronogramaSchema = z.object({
+  exames: z.array(
+    z.object({
+      numero: z.number().int(),
+      primeira_fase: DataISO,
+      segunda_fase: DataISO,
+      /** onde está a data: no edital publicado ou só no calendário da OAB, que pode mudar */
+      situacao: z.enum(["edital", "calendario"]),
+      fonte: z.string().url(),
+    }),
+  ),
+  videos: z.record(z.string(), z.object({ minutos: z.number().positive().optional(), peca: z.string().optional() })).default({}),
+  /** a ordem das chaves é a da primeira passada do plano */
+  pecas: z.record(z.string(), z.object({ curto: z.string(), leituras: z.array(LeituraSchema).min(1) })),
+  raras: z.object({ titulo: z.string(), leituras: z.array(LeituraSchema).min(1) }),
+  temas: z.array(z.object({ id: z.string(), nome: z.string(), leituras: z.array(LeituraSchema).min(1), assuntos: z.array(z.string()).min(1) })),
+});
+export type CronogramaConteudo = z.infer<typeof CronogramaSchema>;
+
+// ---------------------------------------------------------------------------
 // Nomes das questões: as pessoas das provas (content/nomes-pessoas.yaml) e os nomes que as substituem na tela
 // (content/nomes-mitologia.yaml). Ver src/lib/nomes/marcar.ts.
 // ---------------------------------------------------------------------------

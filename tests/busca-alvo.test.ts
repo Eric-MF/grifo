@@ -135,7 +135,7 @@ describe("leiDigitada — a lei digitada junto do número", () => {
     expect(leiDigitada("cp")).toBeNull();
     expect(leiDigitada("furto cp")).toBeNull();
     expect(leiDigitada("5 a cp")).toBeNull();
-    expect(leiDigitada("121 lcp")).toBeNull();
+    expect(leiDigitada("121 cpc")).toBeNull();
     expect(leiDigitada("")).toBeNull();
   });
 });

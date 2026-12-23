@@ -348,7 +348,8 @@ checar(/2 inteiros/.test(await percurso.locator("#parte-aberta").innerText()), "
 // os badges: os 2 exames dão o bronze da Prova completa, com a escada dos cinco níveis; o filtro tira os por conquistar
 const badges = painel.locator("section[aria-labelledby=t-recordes]");
 const completa = badges.getByRole("button", { name: /Prova completa/ });
-checar(/Bronze/.test(await completa.innerText()) && /2 de 5 exames/.test(await completa.innerText()), `a Prova completa não está no bronze: "${await completa.innerText()}"`);
+checar(/Bronze/.test(await completa.innerText()) && /2 de 5 simulados/.test(await completa.innerText()), `a Prova completa não está no bronze: "${await completa.innerText()}"`);
+checar((await badges.locator("svg[data-nivel]").count()) === 12 && (await badges.locator("img, image").count()) === 0, "os badges não são os 12 desenhos em SVG, sem imagem");
 await completa.click();
 checar((await badges.locator("[class*=escada] ol > li").count()) === 5, "o badge aberto não mostra os cinco níveis");
 await completa.click();

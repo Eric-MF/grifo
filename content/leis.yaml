@@ -79,6 +79,14 @@ diplomas:
     tipo: lei
     numero: "9.099"
     ano: 1995
+  lei-10522:
+    nome: Lei 10.522/2002 (Cadin e dívida ativa da União)
+    aliases: [lei 10522, lei do cadin]
+    planalto: https://www.planalto.gov.br/ccivil_03/leis/2002/l10522.htm
+    ler: true
+    tipo: lei
+    numero: "10.522"
+    ano: 2002
   lei-7960:
     nome: Lei da Prisão Temporária (Lei 7.960/1989)
     aliases: [lei 7960, lei da prisao temporaria, lei de prisao temporaria]
@@ -172,6 +180,9 @@ diplomas:
   lei-8038:
     nome: Lei 8.038/1990 (recursos nos tribunais superiores)
     aliases: [lei 8038]
+    planalto: https://www.planalto.gov.br/ccivil_03/leis/l8038.htm
+    ler: true
+    tipo: lei
     numero: "8.038"
     ano: 1990
   lei-7716:
@@ -226,18 +237,27 @@ diplomas:
   lcp:
     nome: Lei das Contravenções Penais (Decreto-Lei 3.688/1941)
     aliases: [lcp, lei das contravencoes penais, lei de contravencoes penais, decreto-lei 3688, decreto lei 3688, dl 3688]
+    planalto: https://www.planalto.gov.br/ccivil_03/decreto-lei/del3688.htm
+    ler: true
+    tipo: lei
     sigla: LCP
     numero: "3.688"
     ano: 1941
   lei-8906:
     nome: Estatuto da Advocacia e da OAB (Lei 8.906/1994)
     aliases: [lei 8906, eoab, estatuto da oab, estatuto da advocacia, estatuto da ordem dos advogados do brasil]
+    planalto: https://www.planalto.gov.br/ccivil_03/leis/l8906.htm
+    ler: true
+    tipo: estatuto
     sigla: EOAB
     numero: "8.906"
     ano: 1994
   decreto-678:
     nome: Convenção Americana de Direitos Humanos (Decreto 678/1992)
-    aliases: [decreto 678, pacto de san jose da costa rica, pacto de sao jose da costa rica, convencao americana de direitos humanos, cadh]
+    aliases: [decreto 678, pacto de san jose da costa rica, pacto de san jose, pacto de sao jose da costa rica, convencao americana de direitos humanos, cadh]
+    planalto: https://www.planalto.gov.br/ccivil_03/decreto/d0678.htm
+    ler: true
+    tipo: lei
     sigla: CADH
     numero: "678"
     ano: 1992

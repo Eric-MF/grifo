@@ -139,7 +139,7 @@ describe("leiNaBusca — lei do leitor junto de palavras", () => {
     expect(leiNaBusca("constituição")).toBeNull();
     expect(leiNaBusca("pena")).toBeNull();
     expect(leiNaBusca("biblioteca")).toBeNull();
-    expect(leiNaBusca("lcp absolvição")).toBeNull();
+    expect(leiNaBusca("cpc absolvição")).toBeNull();
   });
 });
 

@@ -125,22 +125,65 @@
   "sumiram": [],
   "textoSolto": 0
  },
+ "lei-10522": {
+  "blocos": 531,
+  "porTipo": {
+   "rubrica": 1,
+   "texto": 15,
+   "artigo": 99,
+   "inciso": 167,
+   "alinea": 22,
+   "paragrafo": 226,
+   "estrutura": 1
+  },
+  "anotacoesNaoReconhecidas": [],
+  "semDispositivo": 0,
+  "artigos": 67,
+  "novos": [],
+  "sumiram": [],
+  "textoSolto": 0
+ },
+ "lei-7960": {
+  "blocos": 44,
+  "porTipo": {
+   "rubrica": 1,
+   "estrutura": 1,
+   "texto": 6,
+   "artigo": 7,
+   "inciso": 3,
+   "alinea": 16,
+   "paragrafo": 10
+  },
+  "anotacoesNaoReconhecidas": [],
+  "semDispositivo": 0,
+  "artigos": 7,
+  "novos": [],
+  "sumiram": [],
+  "textoSolto": 0
+ },
  "lei-8072": {
   "blocos": 121,
   "porTipo": {
    "rubrica": 1,
    "estrutura": 2,
-   "texto": 30,
-   "artigo": 20,
+   "texto": 40,
+   "artigo": 14,
    "inciso": 41,
    "alinea": 8,
-   "paragrafo": 19
+   "paragrafo": 15
   },
   "anotacoesNaoReconhecidas": [],
   "semDispositivo": 0,
-  "artigos": 19,
+  "artigos": 13,
   "novos": [],
-  "sumiram": [],
+  "sumiram": [
+   "art159",
+   "art213",
+   "art214",
+   "art223",
+   "art267",
+   "art270"
+  ],
   "textoSolto": 0
  },
  "lei-8137": {
@@ -199,18 +242,20 @@
  "lei-12850": {
   "blocos": 221,
   "porTipo": {
-   "texto": 30,
+   "texto": 32,
    "estrutura": 13,
-   "artigo": 37,
-   "paragrafo": 91,
+   "artigo": 36,
+   "paragrafo": 90,
    "inciso": 49,
    "rubrica": 1
   },
   "anotacoesNaoReconhecidas": [],
   "semDispositivo": 0,
-  "artigos": 37,
+  "artigos": 36,
   "novos": [],
-  "sumiram": [],
+  "sumiram": [
+   "art288"
+  ],
   "textoSolto": 0
  },
  "lei-9613": {
@@ -301,6 +346,24 @@
   "sumiram": [],
   "textoSolto": 0
  },
+ "lei-8038": {
+  "blocos": 140,
+  "porTipo": {
+   "rubrica": 1,
+   "estrutura": 11,
+   "texto": 16,
+   "artigo": 46,
+   "paragrafo": 37,
+   "alinea": 2,
+   "inciso": 27
+  },
+  "anotacoesNaoReconhecidas": [],
+  "semDispositivo": 0,
+  "artigos": 35,
+  "novos": [],
+  "sumiram": [],
+  "textoSolto": 0
+ },
  "lei-13964": {
   "blocos": 586,
   "porTipo": {
@@ -319,20 +382,55 @@
   "sumiram": [],
   "textoSolto": 0
  },
- "lei-7960": {
-  "blocos": 44,
+ "lcp": {
+  "blocos": 307,
   "porTipo": {
-   "rubrica": 1,
-   "estrutura": 1,
-   "texto": 6,
-   "artigo": 7,
-   "inciso": 3,
-   "alinea": 16,
-   "paragrafo": 10
+   "rubrica": 71,
+   "estrutura": 20,
+   "texto": 64,
+   "artigo": 76,
+   "inciso": 20,
+   "paragrafo": 36,
+   "alinea": 20
   },
   "anotacoesNaoReconhecidas": [],
   "semDispositivo": 0,
-  "artigos": 7,
+  "artigos": 66,
+  "novos": [],
+  "sumiram": [],
+  "textoSolto": 0
+ },
+ "lei-8906": {
+  "blocos": 579,
+  "porTipo": {
+   "rubrica": 1,
+   "estrutura": 23,
+   "texto": 36,
+   "artigo": 103,
+   "inciso": 189,
+   "paragrafo": 210,
+   "alinea": 17
+  },
+  "anotacoesNaoReconhecidas": [],
+  "semDispositivo": 0,
+  "artigos": 96,
+  "novos": [],
+  "sumiram": [],
+  "textoSolto": 0
+ },
+ "decreto-678": {
+  "blocos": 375,
+  "porTipo": {
+   "rubrica": 34,
+   "texto": 31,
+   "estrutura": 42,
+   "artigo": 82,
+   "paragrafo": 136,
+   "alinea": 50
+  },
+  "anotacoesNaoReconhecidas": [],
+  "semDispositivo": 0,
+  "artigos": 82,
   "novos": [],
   "sumiram": [],
   "textoSolto": 0

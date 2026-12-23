@@ -327,6 +327,35 @@ Rode `npm run dev` de novo. O arquivo está no `.gitignore` (`.env*`) e não é 
   Depois, inclua `aula-rese` nos `locais` desejados. Só a miniatura carrega; o player
   (youtube-nocookie) abre quando a pessoa clica.
 
+## Cronograma: datas dos exames, vídeos e leituras
+
+Tudo fica em `content/cronograma.yaml`:
+
+- **Datas (`exames`)**: uma entrada por exame, com a 1ª e a 2ª fase, a fonte e a `situacao`: `edital` quando a data está
+  no edital publicado, `calendario` quando só está no calendário da OAB. Quando o edital sair, corrija a data e troque a
+  situação e a fonte. Depois do último exame da lista, o site estima as datas pelo intervalo dos anteriores e escreve
+  "previsão do Grifo".
+- **Leituras (`pecas` e `temas`)**: os artigos do Vade Mecum de cada peça e de cada tema. `lei` é o id em
+  `content/leis.yaml`, e `art` é a âncora do leitor (`5.i61` = art. 5º, LXI). A validação recusa o artigo que não existe.
+- **Vídeos (`videos`)**: `node scripts/videos-youtube.ts` atualiza a lista do canal, e os vídeos longos entram sozinhos no
+  plano. Aqui vão só a duração em minutos e, se for o caso, a peça de que o vídeo trata.
+
+Quando a data de um exame muda aqui, quem já tem um cronograma para ele vê o aviso "A data mudou", com o botão que ajusta o
+plano. As leituras e os vídeos novos entram quando a pessoa recalcula. As regras do plano (a ordem, o peso de cada
+peça, a revisão da semana, a reta final) estão em `src/lib/cronograma/plano.ts`.
+
+A planilha é escrita à mão em `src/lib/cronograma/planilha/` (`xlsx.ts` é o escritor, `livro.ts` são as abas). Cada fórmula
+vai com o valor já calculado, porque o Modo de Exibição Protegido e as prévias não calculam. Depois de mexer nela, rode
+`npx vitest run tests/planilha-cronograma.test.ts` e `node tests/e2e/cronograma.mjs <BASE> <pasta>`, que baixa a planilha
+de verdade, e abra o arquivo no Excel e no Google Planilhas.
+
+## Leis novas no leitor
+
+Em `content/leis.yaml`, dê ao diploma o endereço do texto compilado (`planalto`) e `ler: true`; depois rode
+`node scripts/baixar-leis.ts <id>`, que não toca nas outras leis. O leitor entende também o tratado no anexo do decreto que
+o promulga ("ARTIGO 8", itens "1.", "2.") e o artigo de outra lei transcrito numa lei que a altera, que fica como texto do
+artigo que o transcreve.
+
 ## Correção por IA
 
 Os provedores ficam em `src/lib/ia/provedores.ts`. Para incluir um provedor compatível com
